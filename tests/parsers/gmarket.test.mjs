@@ -1,0 +1,197 @@
+// 모든 입력은 합성 데이터이다. 실제 G마켓 장바구니 원본으로 검증하지 않았다.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { detectShop } from '../../src/parsers/detectShop.ts';
+import { gmarketParser } from '../../src/parsers/gmarket.ts';
+import { normalizeInput } from '../../src/parsers/normalize.ts';
+
+const context = { importBatchId: 'b1', importedAt: '2026-01-01T00:00:00.000Z' };
+const parse = (raw) => gmarketParser.parse(normalizeInput(raw), context);
+const codes = (warnings) => warnings.map((w) => w.code);
+
+const CLEAN = [
+  '[예스문구 이동](https://minishop.gmarket.co.kr/yes)',
+  '상품명 [A4 복사용지 80g](https://item.gmarket.co.kr/Item?goodscode=111111)',
+  '옵션선택 정보 규격: A4 / 포장: 5권',
+  '상품수량 2개',
+  '20,000원 18,000원',
+  '배송비 무료',
+  '상품명 [네임펜 12색](https://item.gmarket.co.kr/Item?goodscode=222222)',
+  '옵션선택 정보 색상: 검정',
+  '상품수량 1개',
+  '3,000원',
+  '배송비 3,000원',
+  '업체 소계 상품금액 21,000원 배송비 3,000원 결제예정금액 24,000원',
+].join('\n');
+
+test('parses seller, option, quantity and one/two displayed amounts', () => {
+  const result = parse(CLEAN);
+  assert.equal(detectShop(normalizeInput(CLEAN)).shop, 'gmarket');
+  assert.equal(result.items.length, 2);
+  const [paper, pen] = result.items;
+  assert.equal(paper.seller, '예스문구');
+  assert.equal(paper.productName, 'A4 복사용지 80g');
+  assert.equal(paper.productId, '111111');
+  assert.equal(paper.option, '규격: A4 / 포장: 5권');
+  assert.equal(paper.quantity, 2);
+  assert.equal(paper.unit, '개');
+  // 두 번 표시된 금액은 할인 전·후 후보이다.
+  assert.equal(paper.displayedOriginalAmount, 20000);
+  assert.equal(paper.displayedPayableAmount, 18000);
+  assert.equal(paper.discountAmount, 2000);
+  assert.equal(paper.discountedUnitPrice, 9000);
+  assert.equal(paper.priceSource, 'line-total');
+  // 한 번 표시된 금액은 현재 표시 금액이다.
+  assert.equal(pen.displayedOriginalAmount, null);
+  assert.equal(pen.displayedPayableAmount, 3000);
+  assert.equal(pen.discountAmount, null);
+  assert.equal(pen.shippingType, 'paid');
+  assert.equal(paper.shippingType, 'free');
+  assert.equal(paper.selected, true);
+  assert.equal(paper.shippingFeeConfirmed, false);
+});
+
+test('clean cart produces no warnings and verifies prices against the seller subtotal', () => {
+  const result = parse(CLEAN);
+  assert.deepEqual(result.warnings, []);
+  assert.ok(result.items.every((item) => item.warnings.length === 0 && item.priceVerified));
+  assert.equal(result.sellerSubtotals.length, 1);
+  assert.deepEqual(
+    { ...result.sellerSubtotals[0], evidence: undefined },
+    {
+      seller: '예스문구', itemIds: result.items.map((i) => i.id), merchandise: 21000, discount: null,
+      shipping: 3000, payable: 24000, selectionScope: 'all', evidence: undefined,
+    },
+  );
+  // 개별 배송비는 해당 행만의 그룹이고 무료 행은 그룹이 없다.
+  assert.equal(result.items[0].shippingGroupId, null);
+  assert.equal(result.shippingGroups.length, 1);
+  assert.deepEqual(result.shippingGroups[0].itemIds, [result.items[1].id]);
+});
+
+test('evidence points to original text even with CRLF input', () => {
+  const raw = CLEAN.replace(/\n/g, '\r\n');
+  const item = parse(raw).items[0];
+  const name = item.sourceEvidence.find((e) => e.kind === 'product-name');
+  assert.ok(raw.slice(name.start, name.end).includes('A4 복사용지 80g'));
+});
+
+test('excludes the recommendation area and resumes at the next seller', () => {
+  const raw = [
+    '[가나다상사 이동]',
+    '상품명 볼펜 3색',
+    '상품수량 1개',
+    '1,200원',
+    '추천 상품',
+    '상품명 광고성 추천 상품',
+    '상품수량 1개',
+    '9,900원',
+    '[라마바상회 이동]',
+    '상품명 가위',
+    '상품수량 1개',
+    '2,000원',
+  ].join('\n');
+  const result = parse(raw);
+  assert.deepEqual(result.items.map((i) => [i.seller, i.productName]), [
+    ['가나다상사', '볼펜 3색'], ['라마바상회', '가위'],
+  ]);
+});
+
+test('bundle shipping links only bundled rows into one group', () => {
+  const raw = [
+    '가나다상사 이동',
+    '상품명 볼펜',
+    '옵션선택 정보',
+    '흑색',
+    '상품수량 3개',
+    '2,400원',
+    '묶음배송 2,500원',
+    '상품명 가위',
+    '상품수량 2개',
+    '5,001원',
+    '묶음배송 2,500원',
+    '상품명 풀',
+    '상품수량 1개',
+    '1,000원',
+    '배송비 3,000원 (30,000원 이상 무료)',
+    '업체 소계 상품금액 99,999원 배송비 5,500원 결제예정금액 105,499원',
+  ].join('\n');
+  const result = parse(raw);
+  const [pen, scissors, glue] = result.items;
+  assert.equal(pen.option, '흑색');
+  assert.equal(pen.discountedUnitPrice, 800);
+  assert.equal(pen.shippingType, 'bundle');
+  assert.equal(pen.shippingGroupId, scissors.shippingGroupId);
+  assert.notEqual(glue.shippingGroupId, pen.shippingGroupId);
+  assert.equal(glue.shippingType, 'conditional');
+  assert.equal(glue.freeShippingThreshold, 30000);
+  assert.equal(glue.displayedShippingFee, 3000);
+  const bundle = result.shippingGroups.find((g) => g.id === pen.shippingGroupId);
+  assert.deepEqual(bundle.itemIds, [pen.id, scissors.id]);
+  assert.equal(bundle.displayedFee, 2500);
+  // 소계 불일치는 경고만 남기고 품목을 유지한다. 배송비는 묶음 1회 + 개별로 5,500원이어서 일치한다.
+  assert.equal(result.items.length, 3);
+  assert.deepEqual(codes(result.warnings), ['subtotal']);
+  assert.ok(result.items.every((i) => !i.priceVerified));
+  // 나누어떨어지지 않는 금액은 총액을 보존하고 단가는 비운다.
+  assert.equal(scissors.displayedPayableAmount, 5001);
+  assert.equal(scissors.discountedUnitPrice, null);
+  assert.deepEqual(codes(scissors.warnings), ['price']);
+});
+
+test('seller subtotal of 0 won keeps the items and warns', () => {
+  const raw = [
+    '[영점상사 이동]',
+    '상품명 스테이플러',
+    '상품수량 1개',
+    '5,000원',
+    '배송비 무료',
+    '업체 소계 상품금액 0원 배송비 0원 결제예정금액 0원',
+  ].join('\n');
+  const result = parse(raw);
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].displayedPayableAmount, 5000);
+  assert.deepEqual(codes(result.warnings), ['subtotal']);
+  assert.match(result.warnings[0].message, /0원/);
+});
+
+test('detects a subset selection when the subtotal equals some of the rows', () => {
+  const raw = [
+    '[부분상사 이동]',
+    '상품명 가',
+    '상품수량 1개',
+    '1,000원',
+    '상품명 나',
+    '상품수량 1개',
+    '2,000원',
+    '상품명 다',
+    '상품수량 1개',
+    '4,000원',
+    '업체 소계 상품금액 5,000원 배송비 0원 결제예정금액 5,000원',
+  ].join('\n');
+  const result = parse(raw);
+  assert.equal(result.sellerSubtotals[0].selectionScope, 'subset');
+  assert.equal(result.items.length, 3);
+});
+
+test('keeps rows with missing quantity or price as null with warnings', () => {
+  const result = parse('[불완전상사 이동]\n상품명 이름만 있는 상품');
+  assert.equal(result.items.length, 1);
+  const [item] = result.items;
+  assert.equal(item.quantity, null);
+  assert.equal(item.displayedPayableAmount, null);
+  assert.deepEqual(codes(item.warnings).sort(), ['price', 'price', 'quantity']);
+  assert.equal(item.priceVerified, false);
+});
+
+test('rows before any seller link are kept with a boundary warning', () => {
+  const result = parse('상품명 주인 없는 상품\n상품수량 1개\n1,000원');
+  assert.equal(result.items[0].seller, null);
+  assert.ok(codes(result.items[0].warnings).includes('boundary'));
+});
+
+test('returns a boundary warning and no items for unrelated text', () => {
+  const result = parse('아무 내용이나 붙여넣었습니다.');
+  assert.deepEqual(result.items, []);
+  assert.deepEqual(codes(result.warnings), ['boundary']);
+});

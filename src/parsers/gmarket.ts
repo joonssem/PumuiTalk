@@ -1,0 +1,162 @@
+import {
+  amountsIn, assemble, lineEvidence, parseLink, parseShipping, readSubtotalBlock, splitLines,
+  toWon,
+} from './cartCommon.ts';
+import type { Draft, Line, Section } from './cartCommon.ts';
+import type { NormalizedInput, ShopParser } from './types.ts';
+
+export const GMARKET_PARSER_VERSION = 'gmarket-0.1.0';
+
+// 합성 입력으로 가정한 형식이며 실제 원본 확인 후 보정한다. docs/parser-specifications/gmarket-elevenst.md 참고.
+const SELLER_LINE = /^(?:\[(.+?)\s*이동\]\(\S*\)|\[(.+?)\s*이동\]|(.+?)\s+이동)$/;
+const RECOMMENDATION = /^(?:추천\s*상품|함께\s*(?:본|구매)|이런\s*상품|인기\s*상품|최근\s*본|광고|AD)(?:\s|$)/;
+const PRODUCT_LINE = /^상품명\s*[:：]?\s*(.*)$/;
+const OPTION_LINE = /^옵션\s*선택\s*정보\s*[:：]?\s*(.*)$/;
+const QUANTITY_LINE = /^상품\s*수량\s*[:：]?\s*(\d[\d,]*)\s*([^\d\s]*)/;
+const SUBTOTAL_LINE = /^(?:판매자|업체)?\s*소계(?:\s|$|:)/;
+const AMOUNT_ONLY = /^(?:(?:\d{1,3}(?:,\d{3})+|\d+)\s*원\s*){1,2}$/;
+
+function productIdOf(url: string | null): string | null {
+  if (!url) return null;
+  return /goodscode=(\d+)/i.exec(url)?.[1] ?? /\/item\/(\d+)/i.exec(url)?.[1] ?? null;
+}
+
+function newDraft(seller: string | null): Draft {
+  return {
+    seller, productName: '', productId: null, productUrl: null, option: null, quantity: null,
+    unit: null, original: null, payable: null, priceBasis: 'total', shipping: null,
+    evidence: [], warnings: [],
+  };
+}
+
+export const gmarketParser: ShopParser = {
+  shop: 'gmarket',
+  parse(input: NormalizedInput, context) {
+    const lines = splitLines(input.text);
+    const sections: Section[] = [];
+    let section: Section = { seller: null, drafts: [], subtotal: null };
+    let draft: Draft | null = null;
+    let skipping = false;
+    let awaiting: 'name' | 'option' | null = null;
+
+    const flushDraft = () => {
+      if (draft && draft.productName) {
+        if (draft.payable === null) {
+          draft.warnings.push({ code: 'price', message: '금액 줄을 찾지 못했습니다.' });
+        }
+        if (draft.seller === null) {
+          draft.warnings.push({ code: 'boundary', message: '판매업체 이동 링크를 찾지 못했습니다.' });
+        }
+        section.drafts.push(draft);
+      }
+      draft = null;
+      awaiting = null;
+    };
+    const startSection = (seller: string | null) => {
+      flushDraft();
+      if (section.drafts.length > 0 || section.subtotal) sections.push(section);
+      section = { seller, drafts: [], subtotal: null };
+    };
+    const setName = (text: string, line: Line) => {
+      const link = parseLink(text);
+      const target = draft as Draft;
+      target.productName = (link ? link.label : text).trim();
+      target.productUrl = link?.url ?? null;
+      target.productId = productIdOf(target.productUrl);
+      target.evidence.push(lineEvidence(input, line, 'product-name'));
+    };
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const text = line.text;
+
+      const sellerMatch = SELLER_LINE.exec(text);
+      if (sellerMatch && !PRODUCT_LINE.test(text) && !OPTION_LINE.test(text)) {
+        skipping = false;
+        startSection((sellerMatch[1] ?? sellerMatch[2] ?? sellerMatch[3]).trim());
+        continue;
+      }
+      if (RECOMMENDATION.test(text) && text.length <= 20) {
+        // 추천·광고 영역은 다음 판매업체 이동 링크까지 제외한다.
+        flushDraft();
+        skipping = true;
+        continue;
+      }
+      if (skipping) continue;
+
+      if (SUBTOTAL_LINE.test(text)) {
+        flushDraft();
+        const { subtotal, endIndex } = readSubtotalBlock(input, lines, i);
+        section.subtotal = subtotal;
+        i = endIndex - 1;
+        sections.push(section);
+        section = { seller: null, drafts: [], subtotal: null };
+        continue;
+      }
+
+      const product = PRODUCT_LINE.exec(text);
+      if (product) {
+        flushDraft();
+        draft = newDraft(section.seller);
+        if (product[1]) setName(product[1], line); else awaiting = 'name';
+        continue;
+      }
+      if (!draft) continue;
+      const current: Draft = draft;
+
+      if (awaiting === 'name') {
+        setName(text, line);
+        awaiting = null;
+        continue;
+      }
+      if (awaiting === 'option') {
+        current.option = text;
+        current.evidence.push(lineEvidence(input, line, 'option'));
+        awaiting = null;
+        continue;
+      }
+      const option = OPTION_LINE.exec(text);
+      if (option) {
+        if (option[1]) {
+          current.option = /^(?:없음|-)$/.test(option[1]) ? null : option[1];
+          current.evidence.push(lineEvidence(input, line, 'option'));
+        } else {
+          awaiting = 'option';
+        }
+        continue;
+      }
+      const quantity = QUANTITY_LINE.exec(text);
+      if (quantity) {
+        const value = toWon(quantity[1]);
+        if (value !== null && value > 0) {
+          current.quantity = value;
+          current.unit = quantity[2] || '개';
+          current.evidence.push(lineEvidence(input, line, 'quantity'));
+        }
+        continue;
+      }
+      if (AMOUNT_ONLY.test(text)) {
+        const amounts = amountsIn(text).map((a) => a.value);
+        if (current.payable !== null) {
+          current.warnings.push({ code: 'price', message: '금액 줄이 반복되어 처음 값을 사용했습니다.' });
+          continue;
+        }
+        // 한 번이면 현재 표시 금액, 두 번이면 할인 전·후 표시 금액 후보.
+        if (amounts.length === 2) {
+          current.original = amounts[0];
+          current.payable = amounts[1];
+        } else {
+          current.payable = amounts[0];
+        }
+        current.evidence.push(lineEvidence(input, line, 'price'));
+        continue;
+      }
+      const shipping = parseShipping(input, line);
+      if (shipping && !current.shipping) current.shipping = shipping;
+    }
+    flushDraft();
+    if (section.drafts.length > 0 || section.subtotal) sections.push(section);
+
+    return assemble('gmarket', GMARKET_PARSER_VERSION, sections, context);
+  },
+};
