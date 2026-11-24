@@ -1,5 +1,7 @@
 // 품의 메시지 V1의 공통 타입, 값 인코딩, 금액 표기, 집계, 확인값.
 import type { Shop, Won } from '../parsers/types.ts';
+import { isRequestDepartment, requestDepartments } from '../domain/purchase/request-department.ts';
+import type { RequestDepartment } from '../domain/purchase/request-department.ts';
 
 export const MESSAGE_FORMAT_VERSION = 'V1';
 
@@ -65,10 +67,21 @@ export interface PurchaseMessageV1 {
   formatVersion: typeof MESSAGE_FORMAT_VERSION;
   /** 재분석 검토 결과에서는 요청번호 줄이 없으면 null일 수 있다. */
   requestId: string | null;
+  /** 고정 목록에서 고른 요청 부서 코드. 고르지 않았으면 속성 자체가 없다(기존 V1과 같은 본문). */
+  requestDepartment?: RequestDepartment;
   purpose: string;
   budgets: MessageBudget[];
   shippingGroups: MessageShippingGroup[];
   totals: MessageTotals;
+}
+
+// 요청 부서 줄: '요청 부서: 3학년 (grade-3)'. 이름과 코드가 고정 목록과 정확히 맞아야 읽는다.
+export const DEPARTMENT_PREFIX = '요청 부서:';
+export const formatDepartment = (code: RequestDepartment) => `${requestDepartments[code]} (${code})`;
+export function parseDepartment(value: string): RequestDepartment | null {
+  const match = /^(.+) \(([^()]+)\)$/.exec(value);
+  if (!match || !isRequestDepartment(match[2])) return null;
+  return requestDepartments[match[2]] === match[1] ? match[2] : null;
 }
 
 export const shopLabels: Record<Shop, string> = {

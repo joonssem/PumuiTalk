@@ -1,7 +1,9 @@
 import type { PurchaseItem, ShippingGroup } from '../parsers/types.ts';
+import { isRequestDepartment } from '../domain/purchase/request-department.ts';
+import type { RequestDepartment } from '../domain/purchase/request-department.ts';
 import {
-  AmountOverflowError, MESSAGE_FORMAT_VERSION, checksum, encodeNullable, encodeValue, formatAmount,
-  formatEndLine, formatSubtotal, formatTotals, shopLabels, summarize,
+  AmountOverflowError, DEPARTMENT_PREFIX, MESSAGE_FORMAT_VERSION, checksum, encodeNullable, encodeValue, formatAmount,
+  formatDepartment, formatEndLine, formatSubtotal, formatTotals, shopLabels, summarize,
 } from './format.ts';
 import type {
   MessageAmount, MessageBudget, MessageItem, MessageItemShipping, MessageShippingGroup, PurchaseMessageV1,
@@ -15,11 +17,17 @@ export type BuildPurchaseMessageInput = {
   items: readonly PurchaseItem[];
   shippingGroups: readonly ShippingGroup[];
   formatVersion?: string;
+  /** 고정 목록의 요청 부서 코드. 없거나 null이면 부서 줄을 넣지 않아 기존 V1 본문·확인값과 같다. */
+  requestDepartment?: RequestDepartment | null;
 };
 
 export type BuildPurchaseMessageResult =
   | { ok: true; text: string; message: PurchaseMessageV1 }
-  | { ok: false; code: 'no-items' | 'invalid-request-id' | 'unsupported-version' | 'amount-overflow'; message: string };
+  | {
+    ok: false;
+    code: 'no-items' | 'invalid-request-id' | 'invalid-request-department' | 'unsupported-version' | 'amount-overflow';
+    message: string;
+  };
 
 export const REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 const DEFAULT_PURPOSE = '물품 구입';
@@ -57,6 +65,7 @@ export function renderPurchaseMessage(message: PurchaseMessageV1): string {
     `품의톡 형식: ${message.formatVersion}`,
     `요청번호: ${message.requestId}`,
   ];
+  if (message.requestDepartment !== undefined) lines.push(`${DEPARTMENT_PREFIX} ${formatDepartment(message.requestDepartment)}`);
   for (const budget of message.budgets) {
     lines.push('', budget.budgetName === null && budget.budgetId === null ? '[예산 미지정]'
       : `[예산] ${encodeNullable(budget.budgetName, '미지정')}`);
@@ -98,6 +107,10 @@ export function buildPurchaseMessage(input: BuildPurchaseMessageInput): BuildPur
   }
   if (!REQUEST_ID_PATTERN.test(input.requestId)) {
     return { ok: false, code: 'invalid-request-id', message: '요청번호는 영문·숫자·. _ - 1~64자여야 합니다.' };
+  }
+  const department = input.requestDepartment ?? null;
+  if (department !== null && !isRequestDepartment(department)) {
+    return { ok: false, code: 'invalid-request-department', message: '요청 부서는 정해진 목록에서만 고를 수 있습니다.' };
   }
   if (input.items.length === 0) return { ok: false, code: 'no-items', message: '메시지에 실을 품목이 없습니다.' };
 
@@ -159,6 +172,7 @@ export function buildPurchaseMessage(input: BuildPurchaseMessageInput): BuildPur
   const message: PurchaseMessageV1 = {
     formatVersion: MESSAGE_FORMAT_VERSION,
     requestId: input.requestId,
+    ...(department === null ? {} : { requestDepartment: department }),
     purpose: input.purpose.trim() === '' ? DEFAULT_PURPOSE : input.purpose,
     budgets: budgets.map((budget, index) => ({ ...budget, subtotal: summary.subtotals[index] })),
     shippingGroups: groups,

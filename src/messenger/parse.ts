@@ -1,6 +1,7 @@
+import type { RequestDepartment } from '../domain/purchase/request-department.ts';
 import {
-  AmountOverflowError, END_LINE, MESSAGE_FORMAT_VERSION, checksum, decodeNullable, decodeValue, emptySubtotal,
-  parseAmount, parseSubtotal, parseTotalsLine, shopByLabel, summarize,
+  AmountOverflowError, DEPARTMENT_PREFIX, END_LINE, MESSAGE_FORMAT_VERSION, checksum, decodeNullable, decodeValue, emptySubtotal,
+  parseAmount, parseDepartment, parseSubtotal, parseTotalsLine, shopByLabel, summarize,
 } from './format.ts';
 import type {
   MessageAmount, MessageBudget, MessageItem, MessageShippingGroup, MessageSubtotal, MessageTotals, PurchaseMessageV1,
@@ -9,7 +10,7 @@ import type {
 export type ReviewCode =
   | 'free-form' | 'unsupported-version' | 'missing-request-id' | 'truncated' | 'incomplete-item'
   | 'unrecognized-line' | 'invalid-value' | 'count-mismatch' | 'checksum-mismatch' | 'total-mismatch'
-  | 'subtotal-mismatch' | 'shipping-mismatch';
+  | 'subtotal-mismatch' | 'shipping-mismatch' | 'unsupported-department';
 
 /** line은 원문 기준 0부터 시작하는 줄 번호다. */
 export type ReviewReason = { code: ReviewCode; line?: number; detail: string };
@@ -65,6 +66,8 @@ export function parsePurchaseMessage(text: string): ParsePurchaseMessageResult {
   }
 
   let requestId: string | null = null;
+  let department: RequestDepartment | null = null;
+  let departmentLines = 0;
   const budgets: DraftBudget[] = [];
   const groups: MessageShippingGroup[] = [];
   const writtenTotals: Partial<MessageTotals> = {};
@@ -119,7 +122,16 @@ export function parsePurchaseMessage(text: string): ParsePurchaseMessageResult {
 
     if (section === 'header') {
       if (line.startsWith('요청번호:')) requestId = line.slice('요청번호:'.length).trim() || null;
-      else unrecognized(index);
+      else if (line.startsWith(DEPARTMENT_PREFIX)) {
+        // 값은 사람 이름일 수 있으므로 사유에 원문을 옮기지 않는다.
+        departmentLines++;
+        department = departmentLines === 1 ? parseDepartment(line.slice(DEPARTMENT_PREFIX.length).trim()) : null;
+        if (departmentLines > 1) {
+          reasons.push({ code: 'unsupported-department', line: index, detail: '요청 부서 줄이 두 번 이상 있습니다.' });
+        } else if (department === null) {
+          reasons.push({ code: 'unsupported-department', line: index, detail: '지원하지 않는 요청 부서 값입니다.' });
+        }
+      } else unrecognized(index);
       continue;
     }
     if (section === 'totals') {
@@ -280,6 +292,7 @@ export function parsePurchaseMessage(text: string): ParsePurchaseMessageResult {
   const message: PurchaseMessageV1 = {
     formatVersion: MESSAGE_FORMAT_VERSION,
     requestId,
+    ...(department === null ? {} : { requestDepartment: department }),
     purpose,
     budgets: budgets.map((budget, index): MessageBudget => ({
       budgetId: budget.budgetId, budgetName: budget.budgetName, items: budget.items, subtotal: summary.subtotals[index],
