@@ -269,3 +269,37 @@ test('a bundle mark on only some rows warns without linking the other rows', () 
   assert.deepEqual(codes(first.warnings), ['shipping']);
   assert.deepEqual(codes(second.warnings), []);
 });
+
+// 소계 상품금액이 할인 전 합계와 같은 경우 현재 금액을 검증됨으로 표시하지 않는다. (자체 검토 중간 5)
+const discountedRow = (subtotal) => [
+  '[예스 이동]', '상품명 가', '상품수량 1개', '10,000원 9,000원', subtotal,
+].join('\n');
+
+test('does not verify a discounted amount when the subtotal only equals the pre-discount sum', () => {
+  const result = parse(discountedRow('업체 소계 상품금액 10,000원 배송비 0원 결제예정금액 10,000원'));
+  assert.equal(result.items[0].priceVerified, false);
+  assert.deepEqual(codes(result.warnings), ['subtotal']);
+  assert.match(result.warnings[0].message, /할인 전/);
+});
+
+test('verifies the discounted amount when the subtotal discount or payable confirms it', () => {
+  for (const subtotal of [
+    '업체 소계 상품금액 10,000원 할인금액 1,000원 배송비 0원 결제예정금액 9,000원',
+    '업체 소계 상품금액 10,000원 배송비 0원 결제예정금액 9,000원',
+  ]) {
+    const result = parse(discountedRow(subtotal));
+    assert.equal(result.items[0].priceVerified, true, subtotal);
+    assert.deepEqual(result.warnings, [], subtotal);
+  }
+});
+
+// 합성 입력. 개발 지시서에 확인된 장바구니 표기를 재현한다.
+test('상품수량 다음 줄과 상품 금액 라벨에서 수량·할인 단가를 계산한다', () => {
+  const result = gmarketParser.parse(normalizeInput([
+    '판매점으로 이동', '상품명:', '합성 필통', '상품수량', '2',
+    '상품 수 1 증가상품 수 1 감소', '상품 금액 :17,800원', '16,740원', '상품 삭제',
+    '상품명: 합성 가위', '상품수량1', '상품 금액 :19,800원상품 삭제',
+  ].join('\n')), { importBatchId: 'g-format', importedAt: '2026-01-01T00:00:00Z' });
+  assert.deepEqual(result.items.map(i => [i.quantity, i.discountedUnitPrice, i.displayedOriginalAmount]),
+    [[2, 8370, 17800], [1, 19800, null]]);
+});

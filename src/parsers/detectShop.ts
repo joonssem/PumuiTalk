@@ -43,6 +43,16 @@ const unsupportedMarkers: RegExp[] = [
   host('interpark\\.com'), host('danawa\\.com'), host('s2b\\.kr'),
 ];
 
+// 겹치는 구간(예: 도메인과 그 안의 브랜드명)은 하나의 신호로 센다.
+function independentSignals(evidence: Evidence[]): number {
+  let count = 0;
+  let end = -1;
+  for (const item of [...evidence].sort((a, b) => a.start - b.start || b.end - a.end)) {
+    if (item.start >= end) { count++; end = item.end; } else end = Math.max(end, item.end);
+  }
+  return count;
+}
+
 export function detectShop(input: NormalizedInput): Detection {
   const text = input.text;
   const candidates: Detection['candidates'] = [];
@@ -66,8 +76,10 @@ export function detectShop(input: NormalizedInput): Detection {
     const unsupported = unsupportedMarkers.some((pattern) => pattern.test(text));
     return { status: unsupported ? 'unsupported' : 'uncertain', shop: null, candidates };
   }
-  // 강한 근거가 둘 이상이고 격차가 크지 않으면 혼합 입력이다.
-  if (second && second.score >= STRONG_SCORE && second.score * 2 >= top.score) {
+  // 강한 근거가 둘 이상이고, 격차가 크지 않거나 둘째 후보가 서로 다른 근거 둘 이상이면 혼합 입력이다.
+  // 도메인 링크 하나만 섞인 경우는 지금의 Detection 계약으로 알릴 수 없어 detected로 둔다.
+  if (second && second.score >= STRONG_SCORE
+    && (second.score * 2 >= top.score || independentSignals(second.evidence) >= 2)) {
     return { status: 'mixed', shop: null, candidates };
   }
   return { status: 'detected', shop: top.shop, candidates };

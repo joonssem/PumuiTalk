@@ -208,3 +208,50 @@ test('bundle fee with a threshold on 11번가 keeps the displayed fee and no exp
   assert.equal(result.shippingGroups[0].expectedFee, null);
   assert.deepEqual(result.warnings, []);
 });
+
+// 소계가 선택된 일부 행만 대표하는 경우. (자체 검토 중간 4)
+const subsetCart = (merchandise) => [
+  '판매자 부분상회',
+  '상품 삭제', '가', '3', '쿠폰변경', '할인모음가 1,500원',
+  '상품 삭제', '나', '1', '쿠폰변경', '판매가 2,000원',
+  '상품 삭제', '다', '1', '쿠폰변경', '판매가 9,000원',
+  `업체 주문합계 상품금액 ${merchandise}원 배송비 무료 주문합계 ${merchandise}원`,
+].join('\n');
+
+test('infers unit prices from a subtotal that matches only a subset including the multi-quantity row', () => {
+  const result = parse(subsetCart(6500));
+  const [a, b, c] = result.items;
+  assert.equal(a.priceSource, 'unit');
+  assert.equal(a.discountedUnitPrice, 1500);
+  assert.equal(a.calculatedAmount, 4500);
+  assert.equal(result.sellerSubtotals[0].selectionScope, 'subset');
+  // 부분 합계는 전체 검증으로 인정하지 않고 경고한다. 품목은 모두 유지한다.
+  assert.equal(result.items.length, 3);
+  assert.ok(result.items.every((i) => !i.priceVerified));
+  assert.deepEqual(codes(result.warnings), ['subtotal']);
+  assert.match(result.warnings[0].message, /일부 품목/);
+  assert.equal(b.displayedPayableAmount, 2000);
+  assert.equal(c.displayedPayableAmount, 9000);
+});
+
+test('leaves the multi-quantity row unresolved when the matching subset excludes it', () => {
+  const raw = [
+    '판매자 부분상회',
+    '상품 삭제', '가', '2', '쿠폰변경', '판매가 1,000원',
+    '상품 삭제', '나', '1', '쿠폰변경', '판매가 5,000원',
+    '업체 주문합계 상품금액 5,000원 배송비 무료 주문합계 5,000원',
+  ].join('\n');
+  const [a, b] = parse(raw).items;
+  assert.equal(a.priceSource, 'unknown');
+  assert.equal(a.discountedUnitPrice, null);
+  assert.equal(b.priceSource, 'line-total');
+});
+
+// 합성 입력. 개발 지시서에 확인된 장바구니 표기를 재현한다.
+test('쿠폰변경 앞 수량과 줄이 나뉜 할인모음가·판매가를 읽는다', () => {
+  const result = elevenstParser.parse(normalizeInput([
+    '판매자 합성 상점', '상품 삭제', '합성 색연필', '1쿠폰변경',
+    '할인모음가', '8,290원', '판매가', '8,370원',
+  ].join('\n')), { importBatchId: 'e-format', importedAt: '2026-01-01T00:00:00Z' });
+  assert.deepEqual(result.items.map(i => [i.quantity, i.discountedUnitPrice, i.originalUnitPrice]), [[1, 8290, 8370]]);
+});

@@ -164,8 +164,22 @@ function decideMode(section: Section): Mode {
   if (target === null) return 'unknown';
   const fits = (mode: Mode) => (['payable', 'original'] as const)
     .some((field) => sumDisplayed(section.drafts, field, mode) === target);
-  const asTotal = fits('total');
-  const asUnit = fits('unit');
+  let asTotal = fits('total');
+  let asUnit = fits('unit');
+  if (!asTotal && !asUnit) {
+    // 소계가 선택된 일부 행만 대표하면 부분 집합의 합으로 해석 방식을 판정한다.
+    const fitsSubset = (mode: Mode) => (['payable', 'original'] as const).some((field) => {
+      const values: number[] = [];
+      for (const draft of section.drafts) {
+        const value = field === 'original' ? (draft.original ?? draft.payable) : draft.payable;
+        if (value === null) return false;
+        values.push(mode === 'unit' && ambiguousQuantity(draft) ? value * (draft.quantity as number) : value);
+      }
+      return subsetMatches(values, target);
+    });
+    asTotal = fitsSubset('total');
+    asUnit = fitsSubset('unit');
+  }
   return asTotal === asUnit ? 'unknown' : asTotal ? 'total' : 'unit';
 }
 
@@ -334,9 +348,22 @@ export function assemble(
     const origSum = allKnown
       ? pairs.reduce((a, p) => a + (p.priced.originalTotal as number), 0) : null;
     let merchandiseMatched = false;
+    let discountedMatched = true;
     let selectionScope: SellerSubtotal['selectionScope'] = 'unknown';
     if (sub && sub.merchandise !== null && allKnown) {
       merchandiseMatched = sub.merchandise === paySum || sub.merchandise === origSum;
+      if (merchandiseMatched && sub.merchandise !== paySum) {
+        // 소계 상품금액이 할인 전 합계와 같으면 현재 금액은 할인액이나 결제금액으로 따로 확인한다.
+        discountedMatched = (sub.discount !== null && origSum !== null && origSum - sub.discount === paySum)
+          || (sub.payable !== null && sub.payable - (sub.shipping ?? 0) === paySum);
+        if (!discountedMatched) {
+          warnings.push({
+            code: 'subtotal', evidence: sub.evidence,
+            message: `${sellerLabel}의 상품금액 소계는 할인 전 금액 합계와 같지만 현재 금액 합계 ${paySum}원은 `
+              + '소계의 할인·결제금액으로 확인되지 않습니다.',
+          });
+        }
+      }
       if (merchandiseMatched) {
         selectionScope = 'all';
       } else if (subsetMatches(totals as number[], sub.merchandise)
@@ -368,8 +395,10 @@ export function assemble(
     }
     if (sub && sub.merchandise !== null && sub.shipping !== null && sub.payable !== null) {
       const discount = sub.discount ?? 0;
+      // 할인금액 줄이 없어도 품목의 현재 금액 합계와 배송비가 결제금액과 같으면 일치로 본다.
+      const impliedByItems = merchandiseMatched && paySum !== null && paySum + sub.shipping === sub.payable;
       if (sub.merchandise - discount + sub.shipping !== sub.payable
-        && sub.merchandise + sub.shipping !== sub.payable) {
+        && sub.merchandise + sub.shipping !== sub.payable && !impliedByItems) {
         warnings.push({
           code: 'subtotal', evidence: sub.evidence,
           message: `${sellerLabel}의 소계 상품금액, 배송비, 결제금액이 서로 맞지 않습니다.`,
@@ -427,7 +456,7 @@ export function assemble(
         productId: draft.productId, productName: draft.productName, option: draft.option,
         productUrl: draft.productUrl, quantity: draft.quantity, unit: draft.unit, selected: true,
         ...priced.fields,
-        priceVerified: merchandiseMatched && priced.basis !== 'unknown'
+        priceVerified: merchandiseMatched && discountedMatched && priced.basis !== 'unknown'
           && priced.fields.discountedUnitPrice !== null && draft.quantity !== null,
         shippingGroupId: groupOf.get(id) ?? null,
         displayedShippingFee: ship?.fee ?? null,

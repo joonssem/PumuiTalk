@@ -69,3 +69,22 @@ test('evidence uses original positions for CRLF and entity input', () => {
   assert.ok(domain);
   assert.ok(raw.slice(domain.start, domain.end).includes('gmarket.co.kr'));
 });
+
+// 둘째 쇼핑몰 근거가 서로 다른 신호 둘 이상이면 점수 격차가 커도 혼합이다. (자체 검토 중간 6)
+test('marks a clear cart with a multi-signal fragment of another shop as mixed', () => {
+  const raw = '스마일배송\nhttps://item.gmarket.co.kr/Item?goodscode=1\n[예스 이동]\n상품명 A\n옵션선택 정보 x\n'
+    + '상품수량 1개\n업체 소계 상품금액 1원\n상품 삭제\n쿠폰변경\n할인모음가 1,000원';
+  const result = detect(raw);
+  assert.equal(result.status, 'mixed');
+  assert.equal(result.shop, null);
+  assert.deepEqual(result.candidates.map((c) => c.shop), ['gmarket', 'elevenst']);
+});
+
+test('a single stray domain link of another shop stays detected under the current contract', () => {
+  const raw = 'https://item.gmarket.co.kr/Item?goodscode=1\n스마일배송\n[예스 이동]\n상품명 A\n옵션선택 정보 x\n'
+    + '상품수량 1개\n업체 소계 상품금액 1원\nhttps://www.11st.co.kr/products/1';
+  const result = detect(raw);
+  assert.equal(result.status, 'detected');
+  assert.equal(result.shop, 'gmarket');
+  assert.equal(result.candidates[1].shop, 'elevenst');
+});
