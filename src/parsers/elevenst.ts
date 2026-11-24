@@ -8,8 +8,16 @@ export const ELEVENST_PARSER_VERSION = 'elevenst-0.1.0';
 
 // 합성 입력으로 가정한 형식이며 실제 원본 확인 후 보정한다. docs/parser-specifications/gmarket-elevenst.md 참고.
 const DELETE_LINE = /^상품\s*삭제$/;
-const COUPON_LINE = /^쿠폰\s*변경/;
-const SUBTOTAL_LINE = /^업체\s*주문\s*합계/;
+const COUPON_LINE = /^(?:(\d[\d,]*)\s*)?쿠폰\s*변경/;
+const PRICE_LABEL = /^(할인\s*모음가|판매가)\s*[:]?\s*$/;
+const PRICE_VALUE = /^(\d{1,3}(?:,\d{3})+|\d+)\s*원$/;
+const SUBTOTAL_LINE = /^(?:업체|스토어)\s*주문\s*합계/;
+// 실제 복사본 형식: 'OO스토어 찜하기OO' 줄이 업체와 첫 상품의 시작이고,
+// '장바구니에서 상품 삭제하기'가 상품의 끝이다. 같은 업체의 다음 상품은 그 뒤 첫 일반 줄부터 시작한다.
+const STORE_LINE = /^(.+?)\s*스토어\s*찜하기\s*(.*)$/;
+const ITEM_END = /^장바구니에서\s*상품\s*삭제하기$/;
+// 상품 끝과 다음 상품 사이에 오는 안내 줄. 상품명으로 쓰지 않는다.
+const STORE_NOISE = /쿠폰\s*받기|쿠폰이\s*더\s*있어요|^도움말$|^할인\s*내역/;
 // 라벨 뒤에 공백이나 콜론이 있어야 업체 줄이다. 상품명 "업체용 ..."을 업체로 오인하지 않기 위해서다.
 const SELLER_LINE = /^(?:판매자|업체)(?:\s*[:：]\s*|\s+)(.+)$/;
 const ADVERTISEMENT = /^(?:광고|AD|스폰서|파워\s*광고|추천\s*상품|함께\s*본\s*상품|이런\s*상품)(?:\s|$)/;
@@ -41,6 +49,7 @@ export const elevenstParser: ShopParser = {
     let draft: Draft | null = null;
     let pendingQuantity: number | null = null;
     let skipping = false;
+    let awaitingItem = false;
     let draftStart: Evidence | null = null;
     const dropped: Warning[] = [];
 
@@ -77,6 +86,7 @@ export const elevenstParser: ShopParser = {
 
       if (SUBTOTAL_LINE.test(text)) {
         skipping = false;
+        awaitingItem = false;
         flushDraft();
         const { subtotal, endIndex } = readSubtotalBlock(input, lines, i);
         section.subtotal = subtotal;
@@ -84,6 +94,27 @@ export const elevenstParser: ShopParser = {
         sections.push(section);
         section = { seller: null, drafts: [], subtotal: null };
         continue;
+      }
+      const store = STORE_LINE.exec(text);
+      if (store) {
+        skipping = false;
+        awaitingItem = false;
+        const seller = store[2].trim() || store[1].trim();
+        startSection(seller);
+        draft = newDraft(seller);
+        draftStart = lineEvidence(input, line, 'seller');
+        continue;
+      }
+      if (ITEM_END.test(text)) {
+        flushDraft();
+        awaitingItem = true;
+        continue;
+      }
+      if (awaitingItem && !draft && !skipping) {
+        if (STORE_NOISE.test(text)) continue;
+        awaitingItem = false;
+        draft = newDraft(section.seller);
+        draftStart = lineEvidence(input, line, 'product-name');
       }
       // 상품 삭제 바로 뒤의 첫 일반 줄은 업체·광고·배송 표현으로 시작해도 상품명이다.
       if (draft && !(draft as Draft).productName && !skipping && !DELETE_LINE.test(text)
@@ -119,10 +150,12 @@ export const elevenstParser: ShopParser = {
       if (!draft) continue;
       const current: Draft = draft;
 
-      if (COUPON_LINE.test(text)) {
-        // 쿠폰변경 바로 앞의 수량을 읽는다.
-        if (pendingQuantity !== null && pendingQuantity > 0) {
-          current.quantity = pendingQuantity;
+      const coupon = COUPON_LINE.exec(text);
+      if (coupon) {
+        const quantity = coupon[1] ? toWon(coupon[1]) : pendingQuantity;
+        if (quantity !== null && quantity > 0) {
+          current.quantity = quantity;
+          if (coupon[1]) current.evidence.push(lineEvidence(input, line, 'quantity'));
           current.unit = '개';
         }
         continue;
@@ -144,8 +177,11 @@ export const elevenstParser: ShopParser = {
         current.evidence.push(lineEvidence(input, line, 'quantity'));
         continue;
       }
-      const discount = DISCOUNT_PRICE.exec(text);
-      const sale = SALE_PRICE.exec(text);
+      const priceLabel = PRICE_LABEL.exec(text);
+      const nextPrice = priceLabel ? PRICE_VALUE.exec(lines[i + 1]?.text ?? '') : null;
+      const priceText = nextPrice ? `${text} ${lines[++i].text}` : text;
+      const discount = DISCOUNT_PRICE.exec(priceText);
+      const sale = SALE_PRICE.exec(priceText);
       if (discount || sale) {
         if (discount) current.payable = toWon(discount[1]);
         if (sale) {

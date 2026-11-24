@@ -303,3 +303,93 @@ test('상품수량 다음 줄과 상품 금액 라벨에서 수량·할인 단�
   assert.deepEqual(result.items.map(i => [i.quantity, i.discountedUnitPrice, i.displayedOriginalAmount]),
     [[2, 8370, 17800], [1, 19800, null]]);
 });
+
+// 합성 입력. 실제 G마켓 장바구니 복사본(2026-11)의 줄 구조를 재현하고 이름·금액은 바꿨다.
+// 업체는 'OO으로 이동', 품목은 '상품명:' 다음 줄, 업체 끝에 배송비 줄 하나와 'OO에서 담은 장바구니 상품 소계' 블록이 온다.
+const REAL_LAYOUT = [
+  '(주)합성오피스으로 이동', '',
+  '상품이미지', '구매할 상품 상세 정보', '상품명:', '(합성) 명찰 고리집게 10개(팩)',
+  '상품수량', '3', '상품 수 1 증가상품 수 1 감소', '쿠폰적용', '상품 금액 :4,500원상품 삭제', '',
+  '상품이미지', '구매할 상품 상세 정보', '상품명:', '(합성) 목걸이 명찰케이스 50개입',
+  '상품수량', '1', '상품 수 1 증가상품 수 1 감소', '쿠폰적용', '상품 금액 :8,500원상품 삭제',
+  '배송비100,000원 이상 구매 시 무료3,000원',
+  '(주)합성오피스에서 담은 장바구니 상품 소계',
+  '상품금액', '13,000원빼기', '할인금액', '0원더하기', '배송비', '3,000원계산값은', '주문금액', '16,000원',
+  '합성셀러으로 이동', '',
+  '상품이미지', '구매할 상품 상세 정보', '상품명:', '합성 USB 메모리 64GB',
+  '상품수량', '1', '상품 수 1 증가상품 수 1 감소', '쿠폰적용', '상품 금액 :18,000원상품 삭제',
+  '배송비3,000원',
+  '합성셀러에서 담은 장바구니 상품 소계',
+  '상품금액', '18,000원빼기', '할인금액', '0원더하기', '배송비', '3,000원계산값은', '주문금액', '21,000원',
+  '합성OA몰으로 이동', '',
+  '상품이미지', '구매할 상품 상세 정보', '상품명:', '합성 라벨프린터',
+  '옵션선택 정보', '색상선택합성(에스프레소)',
+  '상품수량', '1', '상품 수 1 증가상품 수 1 감소', '쿠폰적용', '상품 금액 :49,500원상품 삭제',
+  '합성OA몰에서 담은 장바구니 상품 소계',
+  '상품금액', '49,500원빼기', '할인금액', '0원더하기', '배송비', '무료배송계산값은', '주문금액', '49,500원',
+].join('\n');
+
+test('reads the seller-block layout of a real G마켓 cart copy', () => {
+  const detection = detectShop(normalizeInput(REAL_LAYOUT));
+  assert.deepEqual([detection.status, detection.shop], ['detected', 'gmarket']);
+  const result = gmarketParser.parse(normalizeInput(REAL_LAYOUT), { importBatchId: 'g-real', importedAt: '2026-01-01T00:00:00Z' });
+  assert.deepEqual(result.items.map((i) => [i.seller, i.productName, i.option, i.quantity, i.calculatedAmount]), [
+    ['(주)합성오피스', '(합성) 명찰 고리집게 10개(팩)', null, 3, 4500],
+    ['(주)합성오피스', '(합성) 목걸이 명찰케이스 50개입', null, 1, 8500],
+    ['합성셀러', '합성 USB 메모리 64GB', null, 1, 18000],
+    ['합성OA몰', '합성 라벨프린터', '색상선택합성(에스프레소)', 1, 49500],
+  ]);
+  // 업체 끝의 배송비 줄은 그 업체의 앞 품목들에 한 번만 적용되는 묶음이다.
+  const [a, b, usb, label] = result.items;
+  assert.equal(a.shippingGroupId, b.shippingGroupId);
+  assert.notEqual(a.shippingGroupId, null);
+  const office = result.shippingGroups.find((g) => g.id === a.shippingGroupId);
+  assert.deepEqual([office.itemIds.length, office.displayedFee, office.freeShippingThreshold], [2, 3000, 100000]);
+  assert.equal(result.shippingGroups.find((g) => g.id === usb.shippingGroupId).expectedFee, 3000);
+  assert.equal(label.shippingGroupId, null);
+  // 소계 블록을 읽어 업체별로 대조한다.
+  assert.deepEqual(result.sellerSubtotals.map((s) => [s.seller, s.merchandise, s.shipping, s.payable, s.selectionScope]), [
+    ['(주)합성오피스', 13000, 3000, 16000, 'all'],
+    ['합성셀러', 18000, 3000, 21000, 'all'],
+    ['합성OA몰', 49500, 0, 49500, 'all'],
+  ]);
+  assert.deepEqual(result.warnings, []);
+});
+
+test('a real-layout subtotal covering only some rows is reported as a possible partial selection', () => {
+  const partial = REAL_LAYOUT.replace('13,000원빼기', '4,500원빼기').replace('16,000원', '7,500원');
+  const result = gmarketParser.parse(normalizeInput(partial), { importBatchId: 'g-real', importedAt: '2026-01-01T00:00:00Z' });
+  assert.equal(result.items.length, 4);
+  assert.equal(result.sellerSubtotals[0].selectionScope, 'subset');
+  assert.ok(result.warnings.some((w) => w.code === 'subtotal' && /일부 품목만 선택/.test(w.message)));
+});
+
+// 합성 입력. 품목에 배송 줄이 없고 업체 소계에만 배송비가 있는 실제 복사본 형태.
+const subtotalOnly = (shippingValue, merchandise = '49,500원빼기', payable = '49,500원') => [
+  '합성OA몰으로 이동', '상품명:', '합성 라벨프린터', '상품수량', '1', '상품 금액 :49,500원상품 삭제',
+  '상품명:', '합성 라벨테이프', '상품수량', '1', '상품 금액 :0원상품 삭제',
+  '합성OA몰에서 담은 장바구니 상품 소계',
+  '상품금액', merchandise, '할인금액', '0원더하기', '배송비', shippingValue, '주문금액', payable,
+].join('\n');
+const realContext = { importBatchId: 'g-sub', importedAt: '2026-01-01T00:00:00Z' };
+
+test('seller subtotal free shipping marks rows without a shipping line as free, unconfirmed', () => {
+  const result = gmarketParser.parse(normalizeInput(subtotalOnly('무료배송계산값은')), realContext);
+  assert.deepEqual(result.items.map((i) => [i.shippingType, i.displayedShippingFee, i.shippingGroupId, i.shippingFeeConfirmed]),
+    [['free', 0, null, false], ['free', 0, null, false]]);
+  assert.deepEqual(result.shippingGroups, []);
+});
+
+test('a paid seller subtotal fee becomes one displayed bundle group for rows without a shipping line', () => {
+  const result = gmarketParser.parse(normalizeInput(subtotalOnly('3,000원계산값은', '49,500원빼기', '52,500원')), realContext);
+  assert.equal(result.shippingGroups.length, 1);
+  const [group] = result.shippingGroups;
+  assert.deepEqual([group.itemIds.length, group.displayedFee, group.confirmedFee], [2, 3000, null]);
+  assert.ok(result.items.every((i) => i.shippingGroupId === group.id && i.shippingFeeConfirmed === false));
+  assert.ok(!result.warnings.some((w) => w.code === 'shipping'));
+});
+
+test('subtotal shipping is not spread when the subtotal covers only some rows', () => {
+  const result = gmarketParser.parse(normalizeInput(subtotalOnly('3,000원계산값은', '0원빼기', '3,000원')), realContext);
+  assert.ok(result.items.every((i) => i.shippingType === 'unknown' && i.shippingGroupId === null));
+});

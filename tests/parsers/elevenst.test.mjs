@@ -255,3 +255,73 @@ test('쿠폰변경 앞 수량과 줄이 나뉜 할인모음가·판매가를 읽
   ].join('\n')), { importBatchId: 'e-format', importedAt: '2026-01-01T00:00:00Z' });
   assert.deepEqual(result.items.map(i => [i.quantity, i.discountedUnitPrice, i.originalUnitPrice]), [[1, 8290, 8370]]);
 });
+
+// 합성 입력. 실제 11번가 장바구니 복사본(2026-11)의 줄 구조를 재현하고 이름·금액은 바꿨다.
+// 업체는 'OO스토어 찜하기OO' 줄로 시작하고, 상품은 '장바구니에서 상품 삭제하기'로 끝나며, 소계는 '스토어 주문합계' 블록이다.
+const STORE_CART = [
+  '합성문구스토어 찜하기합성문구',
+  '합성 멀티탭 개별 스위치 5구 1.5m',
+  '합성 멀티탭 개별 스위치 5구 1.5m',
+  '합성 멀티탭 개별 스위치 5구 1.5m',
+  '옵션개별형(개별스위치)/16A 5구 1.5m',
+  '모레 11/26(목) 도착도착예정 도움말 툴팁열기',
+  '1쿠폰변경',
+  '최저가 안내',
+  '30일 내 최저가30일 내 최저가 안내',
+  '할인모음가', '9,170원', '판매가', '11,400원',
+  '찜하기바로구매    ',
+  '배송유형', '무료배송', '',
+  '도움말',
+  '장바구니에서 상품 삭제하기',
+  '합성 연장선 3m',
+  '합성 연장선 3m',
+  '2쿠폰변경',
+  '할인모음가', '6,000원', '판매가', '7,000원',
+  '배송유형', '배송비 3,000원',
+  '장바구니에서 상품 삭제하기',
+  '할인 가능한 쿠폰이 더 있어요!스토어 쿠폰받기',
+  '스토어 주문합계', '상품금액', '0원', '차감액할인금액', '0원 할인내역 열기', '주문합계', '0원',
+  '할인내역',
+  '합성전자스토어 찜하기합성전자',
+  '합성 차량용 거치대 무선 충전',
+  '합성 차량용 거치대 무선 충전',
+  '프로모션 정보', '쇼킹딜',
+  ' 합성 차량용 거치대 무선 충전',
+  '옵션01_합성 거치대/블랙/(1개)_S000000001',
+  '1쿠폰변경',
+  '할인모음가', '19,900원', '판매가', '29,000원',
+  '배송유형', '무료배송',
+  '도움말',
+  '장바구니에서 상품 삭제하기',
+  '할인 가능한 쿠폰이 더 있어요!스토어 쿠폰받기',
+  '스토어 주문합계', '상품금액', '0원', '차감액할인금액', '0원 할인내역 열기', '주문합계', '0원',
+].join('\n');
+
+test('reads the store-block layout of a real 11번가 cart copy', () => {
+  const detection = detectShop(normalizeInput(STORE_CART));
+  assert.deepEqual([detection.status, detection.shop], ['detected', 'elevenst']);
+  const result = parse(STORE_CART);
+  assert.deepEqual(result.items.map((i) => [i.seller, i.productName, i.option, i.quantity]), [
+    ['합성문구', '합성 멀티탭 개별 스위치 5구 1.5m', '개별형(개별스위치)/16A 5구 1.5m', 1],
+    ['합성문구', '합성 연장선 3m', null, 2],
+    ['합성전자', '합성 차량용 거치대 무선 충전', '01_합성 거치대/블랙/(1개)_S000000001', 1],
+  ]);
+  const [tap, cord, mount] = result.items;
+  assert.deepEqual([tap.discountedUnitPrice, tap.originalUnitPrice, tap.calculatedAmount, tap.shippingType], [9170, 11400, 9170, 'free']);
+  assert.deepEqual([mount.discountedUnitPrice, mount.calculatedAmount, mount.shippingType], [19900, 19900, 'free']);
+  assert.equal(cord.shippingType, 'paid');
+  // 쿠폰 안내 줄, 배송 예정일, 최저가 안내는 품목이 아니다.
+  assert.ok(result.items.every((i) => !/쿠폰|도착|최저가/.test(i.productName)));
+  // 스토어 주문합계가 0원이어도 품목은 유지하고 경고한다.
+  assert.equal(result.sellerSubtotals.length, 2);
+  assert.ok(result.warnings.some((w) => w.code === 'subtotal' && /0원/.test(w.message)));
+  assert.ok(!result.warnings.some((w) => w.code === 'boundary' && /품목을 찾지 못했습니다/.test(w.message)));
+});
+
+test('the store layout does not invent an item from the coupon notice after the last row', () => {
+  const result = parse([
+    '합성상점스토어 찜하기합성상점', '합성 공책', '1쿠폰변경', '판매가', '1,000원',
+    '장바구니에서 상품 삭제하기', '할인 가능한 쿠폰이 더 있어요!스토어 쿠폰받기', '도움말',
+  ].join('\n'));
+  assert.deepEqual(result.items.map((i) => i.productName), ['합성 공책']);
+});

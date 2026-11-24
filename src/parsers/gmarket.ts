@@ -8,12 +8,16 @@ import type { Evidence, NormalizedInput, ShopParser, Warning } from './types.ts'
 export const GMARKET_PARSER_VERSION = 'gmarket-0.1.0';
 
 // 합성 입력으로 가정한 형식이며 실제 원본 확인 후 보정한다. docs/parser-specifications/gmarket-elevenst.md 참고.
-const SELLER_LINE = /^(?:\[(.+?)\s*이동\]\(\S*\)|\[(.+?)\s*이동\]|(.+?)\s+이동)$/;
+// 실제 복사본은 '(주)OO으로 이동'처럼 조사 '으로'가 붙는다. 업체명에서는 뺀다.
+const SELLER_LINE = /^(?:\[(.+?)\s*이동\]\(\S*\)|\[(.+?)\s*이동\]|(.+?)(?:으로)?\s+이동)$/;
 const RECOMMENDATION = /^(?:추천\s*상품|함께\s*(?:본|구매)|이런\s*상품|인기\s*상품|최근\s*본|광고|AD)(?:\s|$)/;
 const PRODUCT_LINE = /^상품명\s*[:：]?\s*(.*)$/;
 const OPTION_LINE = /^옵션\s*선택\s*정보\s*[:：]?\s*(.*)$/;
 const QUANTITY_LINE = /^상품\s*수량\s*[:：]?\s*(\d[\d,]*)\s*([^\d\s]*)/;
-const SUBTOTAL_LINE = /^(?:판매자|업체)?\s*소계(?:\s|$|:)/;
+const QUANTITY_LABEL = /^상품\s*수량\s*[:]?\s*$/;
+const QUANTITY_VALUE = /^(\d[\d,]*)\s*(개|권|세트|팩|박스)?$/;
+const PRICE_LABEL = /^상품\s*금액\s*:\s*/;
+const SUBTOTAL_LINE = /^(?:(?:판매자|업체)?\s*소계(?:\s|$|:)|.+에서\s*담은\s*장바구니\s*상품\s*소계$)/;
 const AMOUNT_ONLY = /^(?:(?:\d{1,3}(?:,\d{3})+|\d+)\s*원\s*){1,2}$/;
 
 function productIdOf(url: string | null): string | null {
@@ -40,6 +44,8 @@ export const gmarketParser: ShopParser = {
     let awaiting: 'name' | 'option' | null = null;
     let draftStart: Evidence | null = null;
     const dropped: Warning[] = [];
+    // 실제 복사본 형식('상품 금액 :…원상품 삭제')으로 끝난 행.
+    const deleteClosed = new Set<Draft>();
 
     const flushDraft = () => {
       if (draft && draft.productName) {
@@ -81,7 +87,7 @@ export const gmarketParser: ShopParser = {
       // 상품명·옵션 값을 기다리는 줄은 업체·추천 판정보다 먼저 값으로 읽는다.
       if (draft && awaiting && !skipping) {
         const structural = PRODUCT_LINE.test(text) || SUBTOTAL_LINE.test(text)
-          || (awaiting === 'option' && (QUANTITY_LINE.test(text) || AMOUNT_ONLY.test(text)));
+          || (awaiting === 'option' && (QUANTITY_LINE.test(text) || QUANTITY_LABEL.test(text) || PRICE_LABEL.test(text) || AMOUNT_ONLY.test(text)));
         if (!structural) {
           if (awaiting === 'name') {
             setName(text, line);
@@ -140,18 +146,28 @@ export const gmarketParser: ShopParser = {
         }
         continue;
       }
-      const quantity = QUANTITY_LINE.exec(text);
+      const separateQuantity = QUANTITY_LABEL.test(text) ? QUANTITY_VALUE.exec(lines[i + 1]?.text ?? '') : null;
+      const quantity = separateQuantity ?? QUANTITY_LINE.exec(text);
       if (quantity) {
         const value = toWon(quantity[1]);
         if (value !== null && value > 0) {
           current.quantity = value;
           current.unit = quantity[2] || '개';
-          current.evidence.push(lineEvidence(input, line, 'quantity'));
+          current.evidence.push(lineEvidence(input, separateQuantity ? lines[++i] : line, 'quantity'));
         }
         continue;
       }
-      if (AMOUNT_ONLY.test(text)) {
-        const amounts = amountsIn(text).map((a) => a.value);
+      if (PRICE_LABEL.test(text) || AMOUNT_ONLY.test(text)) {
+        if (PRICE_LABEL.test(text) && /상품\s*삭제$/.test(text)) deleteClosed.add(current);
+        const amountText = text.replace(PRICE_LABEL, '').split('상품 삭제', 1)[0];
+        const amounts = amountsIn(amountText).map((a) => a.value);
+        const next = lines[i + 1];
+        const discount = PRICE_LABEL.test(text) && amounts.length === 1 && next && AMOUNT_ONLY.test(next.text) ? amountsIn(next.text) : [];
+        if (discount.length === 1) {
+          amounts.push(discount[0].value);
+          current.evidence.push(lineEvidence(input, lines[++i], 'price'));
+        }
+        if (!amounts.length) continue;
         if (current.payable !== null) {
           current.warnings.push({ code: 'price', message: '금액 줄이 반복되어 처음 값을 사용했습니다.' });
           continue;
@@ -167,7 +183,20 @@ export const gmarketParser: ShopParser = {
         continue;
       }
       const shipping = parseShipping(input, line);
-      if (shipping && !current.shipping) current.shipping = shipping;
+      if (shipping && !current.shipping) {
+        // 실제 복사본은 품목마다 '상품 금액 :…원상품 삭제' 줄로 끝나고, 같은 배송 묶음의 마지막 품목 뒤에
+        // 배송비 줄을 한 번만 둔다. 이 형식일 때만 같은 업체에서 배송 표시가 없던 바로 앞 품목들을 같은 묶음으로 본다.
+        // 그 밖의 형식은 연결하지 않고 묶음 일부 표시 경고로 남긴다.
+        const earlier: Draft[] = [];
+        if (deleteClosed.has(current)) {
+          for (let k = section.drafts.length - 1; k >= 0 && !section.drafts[k].shipping && deleteClosed.has(section.drafts[k]); k--) {
+            earlier.unshift(section.drafts[k]);
+          }
+        }
+        const shared = earlier.length > 0 ? { ...shipping, bundle: true } : shipping;
+        current.shipping = shared;
+        for (const previous of earlier) previous.shipping = shared;
+      }
     }
     flushDraft();
     if (section.drafts.length > 0 || section.subtotal) sections.push(section);

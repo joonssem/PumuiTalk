@@ -83,7 +83,7 @@ export interface ParsedSubtotal {
 export interface SubtotalObservation extends ParsedSubtotal { evidence: Evidence }
 
 const SUBTOTAL_LABEL = new RegExp(
-  '(상품\\s*금액|할인\\s*금액|배송비|결제\\s*예정\\s*금액|결제\\s*금액|주문\\s*합계|총\\s*합계|합계)'
+  '(상품\\s*금액|할인\\s*금액|배송비|결제\\s*예[정상]\\s*금액|결제\\s*금액|주문\\s*합계|주문\\s*금액|총\\s*합계|합계)'
   + '\\s*[:：]?\\s*(?:[-−]\\s*)?(?:(무료)|(\\d{1,3}(?:,\\d{3})+|\\d+)\\s*원)', 'g');
 
 export function parseSubtotalText(text: string): ParsedSubtotal {
@@ -99,7 +99,7 @@ export function parseSubtotalText(text: string): ParsedSubtotal {
   return result;
 }
 
-const SUBTOTAL_CONTINUATION = /^(?:상품\s*금액|할인\s*금액|배송비|결제\s*(?:예정\s*)?금액|주문\s*합계|총\s*합계|합계|[-−+]?\s*[\d,]+\s*원|무료)/;
+const SUBTOTAL_CONTINUATION = /^(?:상품\s*금액|(?:차감액\s*)?할인\s*금액|배송비|결제\s*(?:예[정상]\s*)?금액|주문\s*(?:합계|금액)|총\s*합계|합계|[-−+]?\s*[\d,]+\s*원|무료)/;
 
 /** 소계 표식 줄과 이어지는 라벨·값 줄을 묶어 해석한다. endIndex는 다음에 처리할 줄이다. */
 export function readSubtotalBlock(input: NormalizedInput, lines: Line[], index: number):
@@ -296,6 +296,21 @@ export function assemble(
       return { draft, priced, id };
     });
     const sub = section.subtotal;
+
+    // 어느 행에도 배송 줄이 없고 업체 소계가 모든 행의 금액 합과 같으면, 소계에 표시된 배송비를
+    // 이 업체 행들의 표시 배송비로 쓴다. 확정은 하지 않으며 사용자가 confirmShippingFee로 확인한다.
+    if (sub && sub.shipping !== null && sub.merchandise !== null && pairs.every((p) => p.draft.shipping === null)) {
+      const totals = pairs.map((p) => p.priced.total);
+      const covered = totals.every((t) => t !== null) && (totals as number[]).reduce((a, b) => a + b, 0) === sub.merchandise;
+      if (covered) {
+        const fee = sub.shipping;
+        const observation: ShippingObservation = {
+          type: fee === 0 ? 'free' : 'paid', fee, threshold: null,
+          bundle: fee > 0 && pairs.length > 1, evidence: { ...sub.evidence, kind: 'shipping' },
+        };
+        for (const pair of pairs) pair.draft.shipping = observation;
+      }
+    }
 
     // 배송 그룹: 묶음 근거가 있는 행만 업체 단위로 묶고, 개별 배송비는 행마다 둔다.
     const groupOf = new Map<string, string>();

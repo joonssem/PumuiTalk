@@ -15,24 +15,34 @@ const rules: Record<Shop, Rule[]> = {
     { kind: 'quantity-label', pattern: /상품\s*수량/, score: 1 },
     { kind: 'seller-link', pattern: /^\s*\[?[^\n\]]+\s이동\s*\]?(?:\(\S*\))?\s*$/m, score: 1 },
     { kind: 'seller-subtotal', pattern: /^\s*(?:판매자|업체)?\s*소계/m, score: 1 },
+    // 실제 복사본의 업체 소계 표제와 수량 버튼 문구.
+    { kind: 'cart-subtotal', pattern: /에서\s*담은\s*장바구니\s*상품\s*소계/, score: 3 },
+    { kind: 'stepper', pattern: /상품\s*수\s*1\s*증가\s*상품\s*수\s*1\s*감소/, score: 2 },
   ],
   iscreammall: [
     { kind: 'domain', pattern: host('i-?scream(?:mall|edu)?\\.(?:co\\.kr|com|net)'), score: 5 },
     { kind: 'brand', pattern: /아이스크림\s?(?:몰|에듀)/, score: 3 },
     { kind: 'quantity-suffix', pattern: /\/\s*\d+\s*개\s*$/m, score: 1 },
+    // 실제 복사본의 업체 블록 합계 줄과 담은 일시.
+    { kind: 'block-total', pattern: /총\s*상품\s*금액[^\n]*배송비[^\n]*총\s*결제\s*예상\s*금액/, score: 3 },
+    { kind: 'cart-date', pattern: /담은\s*일시\s*[:：]/, score: 2 },
   ],
   elevenst: [
     { kind: 'domain', pattern: host('11st\\.co\\.kr'), score: 5 },
-    { kind: 'brand', pattern: /11\s?번가|십일번가/, score: 3 },
+    { kind: 'brand', pattern: /11\s?번가|십일번가|쇼킹딜/, score: 3 },
     { kind: 'coupon-change', pattern: /쿠폰\s*변경/, score: 2 },
-    { kind: 'seller-total', pattern: /업체\s*주문\s*합계/, score: 3 },
+    // 실제 복사본은 '스토어 주문합계', 합성 형식은 '업체 주문합계'.
+    { kind: 'seller-total', pattern: /(?:업체|스토어)\s*주문\s*합계/, score: 3 },
+    { kind: 'store-wish', pattern: /\S\s*스토어\s*찜하기/, score: 2 },
     { kind: 'discount-price', pattern: /할인\s*모음가/, score: 2 },
     { kind: 'delete-button', pattern: /^\s*상품\s*삭제\s*$/m, score: 1 },
   ],
   yes24: [
     { kind: 'domain', pattern: host('yes24\\.com'), score: 5 },
-    { kind: 'brand', pattern: /YES\s?24|예스\s?24/i, score: 3 },
+    // 실제 복사본에는 'YES24'가 없고 'YES포인트'만 있다.
+    { kind: 'brand', pattern: /YES\s?24|예스\s?24|YES\s?포인트/i, score: 3 },
     { kind: 'stepper', pattern: /수량\s*감소\s*수량\s*증가/, score: 3 },
+    { kind: 'later-order', pattern: /나중에\s*주문/, score: 1 },
   ],
 };
 

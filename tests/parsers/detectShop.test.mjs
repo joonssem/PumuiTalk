@@ -88,3 +88,19 @@ test('a single stray domain link of another shop stays detected under the curren
   assert.equal(result.shop, 'gmarket');
   assert.equal(result.candidates[1].shop, 'elevenst');
 });
+
+// 합성 입력. 실제 11번가 장바구니 복사본에는 도메인·브랜드명이 없고 스토어 블록 문구만 있다.
+test('detects 11번가 from store-block labels without a domain or brand', () => {
+  const text = ['합성상점스토어 찜하기합성상점', '합성 공책', '1쿠폰변경', '할인모음가', '1,000원',
+    '장바구니에서 상품 삭제하기', '스토어 주문합계', '상품금액', '0원'].join('\n');
+  const result = detectShop(normalizeInput(text));
+  assert.deepEqual([result.status, result.shop], ['detected', 'elevenst']);
+});
+
+// 합성 입력. 실제 G마켓 장바구니 복사본에는 도메인·브랜드명이 없다.
+test('detects G마켓 from seller-block labels without a domain or brand', () => {
+  const text = ['합성상점으로 이동', '상품명:', '합성 공책', '상품수량', '1', '상품 수 1 증가상품 수 1 감소',
+    '상품 금액 :1,000원상품 삭제', '합성상점에서 담은 장바구니 상품 소계', '상품금액', '1,000원'].join('\n');
+  const result = detectShop(normalizeInput(text));
+  assert.deepEqual([result.status, result.shop], ['detected', 'gmarket']);
+});
