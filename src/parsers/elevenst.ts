@@ -2,7 +2,7 @@ import {
   assemble, lineEvidence, parseLink, parseShipping, readSubtotalBlock, splitLines, toWon,
 } from './cartCommon.ts';
 import type { Draft, Section } from './cartCommon.ts';
-import type { NormalizedInput, ShopParser } from './types.ts';
+import type { Evidence, NormalizedInput, ShopParser, Warning } from './types.ts';
 
 export const ELEVENST_PARSER_VERSION = 'elevenst-0.1.0';
 
@@ -10,7 +10,8 @@ export const ELEVENST_PARSER_VERSION = 'elevenst-0.1.0';
 const DELETE_LINE = /^상품\s*삭제$/;
 const COUPON_LINE = /^쿠폰\s*변경/;
 const SUBTOTAL_LINE = /^업체\s*주문\s*합계/;
-const SELLER_LINE = /^(?:판매자|업체)\s*[:：]?\s*(.+)$/;
+// 라벨 뒤에 공백이나 콜론이 있어야 업체 줄이다. 상품명 "업체용 ..."을 업체로 오인하지 않기 위해서다.
+const SELLER_LINE = /^(?:판매자|업체)(?:\s*[:：]\s*|\s+)(.+)$/;
 const ADVERTISEMENT = /^(?:광고|AD|스폰서|파워\s*광고|추천\s*상품|함께\s*본\s*상품|이런\s*상품)(?:\s|$)/;
 const OPTION_LINE = /^(?:선택\s*)?옵션(?:\s*정보)?\s*[:：]?\s*(.+)$/;
 const QUANTITY_LABEL = /^수량\s*[:：]?\s*(\d+)\s*(개|[^\d\s]*)$/;
@@ -40,6 +41,8 @@ export const elevenstParser: ShopParser = {
     let draft: Draft | null = null;
     let pendingQuantity: number | null = null;
     let skipping = false;
+    let draftStart: Evidence | null = null;
+    const dropped: Warning[] = [];
 
     const flushDraft = () => {
       if (draft && draft.productName) {
@@ -52,6 +55,12 @@ export const elevenstParser: ShopParser = {
           draft.warnings.push({ code: 'boundary', message: '판매업체 줄을 찾지 못했습니다.' });
         }
         section.drafts.push(draft);
+      } else if (draft) {
+        // 이름 없이 버려지는 행은 조용히 사라지지 않도록 경고한다.
+        dropped.push({
+          code: 'boundary', message: '상품명을 읽지 못해 이 행을 제외했습니다. 입력 범위를 확인해 주세요.',
+          ...(draftStart ? { evidence: draftStart } : {}),
+        });
       }
       draft = null;
       pendingQuantity = null;
@@ -76,6 +85,17 @@ export const elevenstParser: ShopParser = {
         section = { seller: null, drafts: [], subtotal: null };
         continue;
       }
+      // 상품 삭제 바로 뒤의 첫 일반 줄은 업체·광고·배송 표현으로 시작해도 상품명이다.
+      if (draft && !(draft as Draft).productName && !skipping && !DELETE_LINE.test(text)
+        && !COUPON_LINE.test(text) && !DISCOUNT_PRICE.test(text) && !SALE_PRICE.test(text)) {
+        const link = parseLink(text);
+        const target = draft as Draft;
+        target.productName = (link ? link.label : text).trim();
+        target.productUrl = link?.url ?? null;
+        target.productId = productIdOf(target.productUrl);
+        target.evidence.push(lineEvidence(input, line, 'product-name'));
+        continue;
+      }
       const seller = SELLER_LINE.exec(text);
       if (seller) {
         skipping = false;
@@ -93,6 +113,7 @@ export const elevenstParser: ShopParser = {
       if (DELETE_LINE.test(text)) {
         flushDraft();
         draft = newDraft(section.seller);
+        draftStart = lineEvidence(input, line, 'product-name');
         continue;
       }
       if (!draft) continue;
@@ -139,17 +160,12 @@ export const elevenstParser: ShopParser = {
         if (!current.shipping) current.shipping = shipping;
         continue;
       }
-      if (!current.productName) {
-        // 상품명 첫 줄. 같은 블록에서 반복되는 상품명은 아래 분기 없이 무시된다.
-        const link = parseLink(text);
-        current.productName = (link ? link.label : text).trim();
-        current.productUrl = link?.url ?? null;
-        current.productId = productIdOf(current.productUrl);
-        current.evidence.push(lineEvidence(input, line, 'product-name'));
-      }
+      // 같은 블록에서 반복되는 상품명 등 해석되지 않은 줄은 무시한다.
     }
     flushDraft();
     if (section.drafts.length > 0 || section.subtotal) sections.push(section);
-    return assemble('elevenst', ELEVENST_PARSER_VERSION, sections, context);
+    const result = assemble('elevenst', ELEVENST_PARSER_VERSION, sections, context);
+    result.warnings.push(...dropped);
+    return result;
   },
 };

@@ -150,3 +150,61 @@ test('returns a boundary warning for unrelated text', () => {
   assert.deepEqual(result.items, []);
   assert.deepEqual(codes(result.warnings), ['boundary']);
 });
+
+// 상품명이 업체·광고·배송 표현으로 시작해도 품목이 사라지지 않아야 한다. (자체 검토 높음 1)
+test('keeps product names that start like seller, advertisement or shipping lines', () => {
+  const raw = [
+    '판매자 하늘', '상품 삭제', '업체용 가위', '1', '쿠폰변경', '판매가 2,000원',
+    '상품 삭제', '광고 문구 볼펜', '1', '쿠폰변경', '판매가 1,000원',
+    '상품 삭제', '무료배송 A4 복사용지', '1', '쿠폰변경', '판매가 500원',
+    '상품 삭제', '판매자 각인 머그컵', '1', '쿠폰변경', '판매가 300원',
+    '업체 주문합계 상품금액 3,800원 배송비 무료 주문합계 3,800원',
+  ].join('\n');
+  const result = parse(raw);
+  assert.deepEqual(result.items.map((i) => [i.seller, i.productName]), [
+    ['하늘', '업체용 가위'], ['하늘', '광고 문구 볼펜'], ['하늘', '무료배송 A4 복사용지'],
+    ['하늘', '판매자 각인 머그컵'],
+  ]);
+  assert.deepEqual(result.warnings, []);
+});
+
+test('a seller label still needs a separator and a row without a name is reported', () => {
+  assert.equal(parse('업체용 가위\n상품 삭제\n물품\n1\n쿠폰변경\n판매가 1,000원').items[0].seller, null);
+  const result = parse('판매자 하늘\n상품 삭제\n쿠폰변경\n판매가 1,000원\n상품 삭제\n연필\n1\n쿠폰변경\n판매가 500원');
+  assert.deepEqual(result.items.map((i) => i.productName), ['연필']);
+  assert.deepEqual(codes(result.warnings), ['boundary']);
+  assert.match(result.warnings[0].message, /상품명/);
+});
+
+// 업체 수준 묶음 배송비가 마지막 행에만 붙은 경우 연결을 확정하지 않고 알린다. (자체 검토 중간 3)
+test('a bundle fee shown only after the last row is not applied to every row but is reported', () => {
+  const raw = [
+    '판매자 하늘',
+    '상품 삭제', '가', '1', '쿠폰변경', '판매가 1,000원',
+    '상품 삭제', '나', '1', '쿠폰변경', '판매가 2,000원', '묶음배송비 3,000원',
+    '업체 주문합계 상품금액 3,000원 배송비 3,000원 주문합계 6,000원',
+  ].join('\n');
+  const result = parse(raw);
+  const [first, second] = result.items;
+  assert.equal(first.shippingGroupId, null);
+  assert.equal(first.shippingType, 'unknown');
+  assert.equal(second.shippingType, 'bundle');
+  assert.equal(result.shippingGroups.length, 1);
+  assert.deepEqual(result.shippingGroups[0].itemIds, [second.id]);
+  assert.deepEqual(codes(result.warnings), ['shipping']);
+  assert.match(result.warnings[0].message, /같은 묶음인지 확인/);
+  assert.deepEqual(codes(first.warnings), ['shipping']);
+});
+
+test('bundle fee with a threshold on 11번가 keeps the displayed fee and no expected fee', () => {
+  const raw = [
+    '판매자 하늘',
+    '상품 삭제', '가', '1', '쿠폰변경', '판매가 20,000원', '묶음배송 3,000원 (30,000원 이상 무료)',
+    '상품 삭제', '나', '1', '쿠폰변경', '판매가 20,000원', '묶음배송 3,000원 (30,000원 이상 무료)',
+    '업체 주문합계 상품금액 40,000원 배송비 0원 주문합계 40,000원',
+  ].join('\n');
+  const result = parse(raw);
+  assert.equal(result.shippingGroups[0].displayedFee, 3000);
+  assert.equal(result.shippingGroups[0].expectedFee, null);
+  assert.deepEqual(result.warnings, []);
+});

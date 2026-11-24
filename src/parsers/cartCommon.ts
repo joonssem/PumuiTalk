@@ -293,7 +293,8 @@ export function assemble(
         id: newGroupId(), shop, seller: section.seller, itemIds: bundlePairs.map((p) => p.id),
         displayedFee: fees.size > 0 ? [...fees][0] as number : null,
         freeShippingThreshold: thresholds.length > 0 ? thresholds[0] as number : null,
-        expectedFee: fees.size > 0 ? [...fees][0] as number : null,
+        // 무료 조건이 있으면 표시 금액을 예상 배송비로 확정하지 않는다.
+        expectedFee: fees.size > 0 && thresholds.length === 0 ? [...fees][0] as number : null,
         confirmedFee: null, confirmedAt: null, budgetId: null,
       };
       if (fees.size > 1) {
@@ -304,6 +305,14 @@ export function assemble(
       }
       shippingGroups.push(group);
       for (const pair of bundlePairs) groupOf.set(pair.id, group.id);
+      // 묶음 근거가 일부 행에만 있고 다른 행에는 배송 표시가 없으면 연결 범위를 확정하지 않고 알린다.
+      const unlinked = pairs.filter((p) => !p.draft.shipping);
+      if (unlinked.length > 0) {
+        const message = `${sellerLabel}의 묶음배송 표시가 ${bundlePairs.length}개 행에만 있고 `
+          + `${unlinked.length}개 행에는 배송 표시가 없습니다. 같은 묶음인지 확인해 주세요.`;
+        warnings.push({ code: 'shipping', message, evidence: bundlePairs[0].draft.shipping?.evidence });
+        for (const pair of unlinked) pair.draft.warnings.push({ code: 'shipping', message });
+      }
     }
     for (const pair of pairs) {
       const ship = pair.draft.shipping;
@@ -368,7 +377,9 @@ export function assemble(
       }
     }
     if (sub && sub.shipping !== null) {
-      let fee = 0;
+      // 고정 배송비와, 무료 조건이 있어 금액이 부과되거나 면제될 수 있는 배송비를 나눈다.
+      let fixedFee = 0;
+      const optionalFees: number[] = [];
       let known = true;
       const counted = new Set<string>();
       for (const pair of pairs) {
@@ -379,18 +390,26 @@ export function assemble(
           if (counted.has(groupId)) continue;
           counted.add(groupId);
           const group = shippingGroups.find((g) => g.id === groupId);
-          if (group?.displayedFee == null) known = false; else fee += group.displayedFee;
+          if (group?.displayedFee == null) known = false;
+          else if (group.freeShippingThreshold !== null) optionalFees.push(group.displayedFee);
+          else fixedFee += group.displayedFee;
         } else if (ship.type === 'free') {
           continue;
         } else {
           known = false;
         }
       }
-      if (known && fee !== sub.shipping) {
-        warnings.push({
-          code: 'shipping', evidence: sub.evidence,
-          message: `${sellerLabel}의 배송비 소계 ${sub.shipping}원이 품목 배송비 합계 ${fee}원과 다릅니다.`,
-        });
+      if (known && optionalFees.length <= 12) {
+        const possible = new Set<number>([fixedFee]);
+        for (const fee of optionalFees) for (const base of [...possible]) possible.add(base + fee);
+        if (!possible.has(sub.shipping)) {
+          const conditional = optionalFees.length > 0
+            ? ` (무료 조건 배송비 ${optionalFees.join(', ')}원은 면제될 수 있음)` : '';
+          warnings.push({
+            code: 'shipping', evidence: sub.evidence,
+            message: `${sellerLabel}의 배송비 소계 ${sub.shipping}원이 품목 배송비 합계 ${fixedFee}원${conditional}와 다릅니다.`,
+          });
+        }
       }
     }
 

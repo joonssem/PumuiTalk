@@ -195,3 +195,77 @@ test('returns a boundary warning and no items for unrelated text', () => {
   assert.deepEqual(result.items, []);
   assert.deepEqual(codes(result.warnings), ['boundary']);
 });
+
+// 옵션 값이 이동으로 끝나도 업체 줄로 오인하지 않아야 한다. (자체 검토 높음 1)
+test('reads a next-line option value that ends with 이동 as the option', () => {
+  const result = parse('[예스 이동]\n상품명\n바퀴 의자\n옵션선택 정보\n색상: 이동\n상품수량 1개\n1,000원');
+  assert.equal(result.items.length, 1);
+  const [chair] = result.items;
+  assert.equal(chair.seller, '예스');
+  assert.equal(chair.productName, '바퀴 의자');
+  assert.equal(chair.option, '색상: 이동');
+  assert.equal(chair.quantity, 1);
+  assert.equal(chair.displayedPayableAmount, 1000);
+});
+
+test('an empty option label does not swallow the quantity line, and a nameless row is reported', () => {
+  const result = parse('[예스 이동]\n상품명 가\n옵션선택 정보\n상품수량 2개\n2,000원\n상품명\n상품명 나\n상품수량 1개\n500원');
+  assert.deepEqual(result.items.map((i) => [i.productName, i.option, i.quantity]), [
+    ['가', null, 2], ['나', null, 1],
+  ]);
+  assert.deepEqual(codes(result.warnings), ['boundary']);
+});
+
+// 조건부·묶음 배송비를 과도하게 확정하지 않는다. (자체 검토 중간 2·3)
+const twoRows = (shipLine, subtotalShipping) => [
+  '[예스 이동]',
+  '상품명 가', '상품수량 1개', '20,000원', shipLine,
+  '상품명 나', '상품수량 1개', '20,000원', shipLine,
+  `업체 소계 상품금액 40,000원 배송비 ${subtotalShipping}원 결제예정금액 ${40000 + subtotalShipping}원`,
+].join('\n');
+
+test('a bundle fee with a free-shipping threshold is displayed but not confirmed as expected', () => {
+  for (const subtotalShipping of [0, 3000]) {
+    const result = parse(twoRows('묶음배송 3,000원 (30,000원 이상 무료)', subtotalShipping));
+    const [group] = result.shippingGroups;
+    assert.equal(result.shippingGroups.length, 1);
+    assert.equal(group.displayedFee, 3000);
+    assert.equal(group.freeShippingThreshold, 30000);
+    assert.equal(group.expectedFee, null);
+    assert.deepEqual(result.warnings, []);
+  }
+  // 면제되거나 전액 부과되는 값이 아니면 여전히 경고한다.
+  const mismatch = parse(twoRows('묶음배송 3,000원 (30,000원 이상 무료)', 5000));
+  assert.deepEqual(codes(mismatch.warnings), ['shipping']);
+});
+
+test('per-row conditional fees do not trigger a false shipping mismatch', () => {
+  const result = parse(twoRows('배송비 3,000원 (30,000원 이상 무료)', 0));
+  assert.equal(result.shippingGroups.length, 2);
+  assert.ok(result.shippingGroups.every((g) => g.expectedFee === null));
+  assert.deepEqual(result.warnings, []);
+  assert.deepEqual(codes(parse(twoRows('배송비 3,000원 (30,000원 이상 무료)', 4000)).warnings), ['shipping']);
+});
+
+test('a fixed bundle fee without a threshold is still verified', () => {
+  const ok = parse(twoRows('묶음배송 3,000원', 3000));
+  assert.equal(ok.shippingGroups[0].expectedFee, 3000);
+  assert.deepEqual(ok.warnings, []);
+  assert.deepEqual(codes(parse(twoRows('묶음배송 3,000원', 0)).warnings), ['shipping']);
+});
+
+test('a bundle mark on only some rows warns without linking the other rows', () => {
+  const raw = [
+    '[예스 이동]',
+    '상품명 가', '상품수량 1개', '1,000원',
+    '상품명 나', '상품수량 1개', '2,000원', '묶음배송 3,000원',
+  ].join('\n');
+  const result = parse(raw);
+  const [first, second] = result.items;
+  assert.equal(first.shippingGroupId, null);
+  assert.equal(first.shippingType, 'unknown');
+  assert.deepEqual(result.shippingGroups[0].itemIds, [second.id]);
+  assert.deepEqual(codes(result.warnings), ['shipping']);
+  assert.deepEqual(codes(first.warnings), ['shipping']);
+  assert.deepEqual(codes(second.warnings), []);
+});

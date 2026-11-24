@@ -3,7 +3,7 @@ import {
   toWon,
 } from './cartCommon.ts';
 import type { Draft, Line, Section } from './cartCommon.ts';
-import type { NormalizedInput, ShopParser } from './types.ts';
+import type { Evidence, NormalizedInput, ShopParser, Warning } from './types.ts';
 
 export const GMARKET_PARSER_VERSION = 'gmarket-0.1.0';
 
@@ -38,6 +38,8 @@ export const gmarketParser: ShopParser = {
     let draft: Draft | null = null;
     let skipping = false;
     let awaiting: 'name' | 'option' | null = null;
+    let draftStart: Evidence | null = null;
+    const dropped: Warning[] = [];
 
     const flushDraft = () => {
       if (draft && draft.productName) {
@@ -48,6 +50,12 @@ export const gmarketParser: ShopParser = {
           draft.warnings.push({ code: 'boundary', message: '판매업체 이동 링크를 찾지 못했습니다.' });
         }
         section.drafts.push(draft);
+      } else if (draft) {
+        // 이름 없이 버려지는 행은 조용히 사라지지 않도록 경고한다.
+        dropped.push({
+          code: 'boundary', message: '상품명을 읽지 못해 이 행을 제외했습니다. 입력 범위를 확인해 주세요.',
+          ...(draftStart ? { evidence: draftStart } : {}),
+        });
       }
       draft = null;
       awaiting = null;
@@ -69,6 +77,23 @@ export const gmarketParser: ShopParser = {
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
       const text = line.text;
+
+      // 상품명·옵션 값을 기다리는 줄은 업체·추천 판정보다 먼저 값으로 읽는다.
+      if (draft && awaiting && !skipping) {
+        const structural = PRODUCT_LINE.test(text) || SUBTOTAL_LINE.test(text)
+          || (awaiting === 'option' && (QUANTITY_LINE.test(text) || AMOUNT_ONLY.test(text)));
+        if (!structural) {
+          if (awaiting === 'name') {
+            setName(text, line);
+          } else {
+            (draft as Draft).option = text;
+            (draft as Draft).evidence.push(lineEvidence(input, line, 'option'));
+          }
+          awaiting = null;
+          continue;
+        }
+        awaiting = null;
+      }
 
       const sellerMatch = SELLER_LINE.exec(text);
       if (sellerMatch && !PRODUCT_LINE.test(text) && !OPTION_LINE.test(text)) {
@@ -98,23 +123,13 @@ export const gmarketParser: ShopParser = {
       if (product) {
         flushDraft();
         draft = newDraft(section.seller);
+        draftStart = lineEvidence(input, line, 'product-name');
         if (product[1]) setName(product[1], line); else awaiting = 'name';
         continue;
       }
       if (!draft) continue;
       const current: Draft = draft;
 
-      if (awaiting === 'name') {
-        setName(text, line);
-        awaiting = null;
-        continue;
-      }
-      if (awaiting === 'option') {
-        current.option = text;
-        current.evidence.push(lineEvidence(input, line, 'option'));
-        awaiting = null;
-        continue;
-      }
       const option = OPTION_LINE.exec(text);
       if (option) {
         if (option[1]) {
@@ -157,6 +172,8 @@ export const gmarketParser: ShopParser = {
     flushDraft();
     if (section.drafts.length > 0 || section.subtotal) sections.push(section);
 
-    return assemble('gmarket', GMARKET_PARSER_VERSION, sections, context);
+    const result = assemble('gmarket', GMARKET_PARSER_VERSION, sections, context);
+    result.warnings.push(...dropped);
+    return result;
   },
 };
