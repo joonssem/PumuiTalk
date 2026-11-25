@@ -225,11 +225,12 @@ test('infers unit prices from a subtotal that matches only a subset including th
   assert.equal(a.discountedUnitPrice, 1500);
   assert.equal(a.calculatedAmount, 4500);
   assert.equal(result.sellerSubtotals[0].selectionScope, 'subset');
-  // 부분 합계는 전체 검증으로 인정하지 않고 경고한다. 품목은 모두 유지한다.
+  // 부분 합계는 전체 검증으로 인정하지 않고 경고한다. 품목은 모두 남기고, 합이 맞는 유일한 조합만 선택한다.
   assert.equal(result.items.length, 3);
   assert.ok(result.items.every((i) => !i.priceVerified));
   assert.deepEqual(codes(result.warnings), ['subtotal']);
-  assert.match(result.warnings[0].message, /일부 품목/);
+  assert.match(result.warnings[0].message, /맞는 상품 2개만 선택/);
+  assert.deepEqual(result.items.map((i) => i.selected), [true, true, false]);
   assert.equal(b.displayedPayableAmount, 2000);
   assert.equal(c.displayedPayableAmount, 9000);
 });

@@ -9,6 +9,8 @@ const fixtures = [
   ['iscreammall', 'iscreammall-001.txt', 5],
   ['elevenst', 'elevenst-001.txt', 11],
   ['yes24', 'yes24-001.txt', 10],
+  // 합계까지 복사한 두 번째 원본. 첫 구역의 앞부분은 복사되지 않았다. Git에 올리지 않는 경로에 둔다.
+  ['yes24', 'private/yes24-002.txt', 22, 'yes24-002'],
 ];
 
 async function readOptional(path) {
@@ -20,8 +22,8 @@ async function readOptional(path) {
   }
 }
 
-for (const [shop, file, count] of fixtures) {
-  test(`${shop} 실제 원본의 자동 판별과 상품 후보 행`, async (t) => {
+for (const [shop, file, count, key = shop] of fixtures) {
+  test(`${key} 실제 원본의 자동 판별과 상품 후보 행`, async (t) => {
     const raw = await readOptional(file);
     if (raw === null) {
       t.skip('실제 원본 미제공');
@@ -35,10 +37,10 @@ for (const [shop, file, count] of fixtures) {
 
     // 행별 [수량, 상품금액, 표시 배송비, 무료 기준]. 원본에서 나온 값이라 Git에 올리지 않는 파일에 둔다.
     const expected = await readOptional('private/expected.json');
-    if (expected !== null) {
+    if (expected !== null && JSON.parse(expected)[key] !== undefined) {
       assert.deepEqual(
         result.parsed.items.map((i) => [i.quantity, i.calculatedAmount, i.displayedShippingFee, i.freeShippingThreshold]),
-        JSON.parse(expected)[shop],
+        JSON.parse(expected)[key],
       );
     }
   });

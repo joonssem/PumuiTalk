@@ -38,7 +38,9 @@ function parseRealLayout(input: NormalizedInput, lines: Line[]): Section[] {
     }
     // 블록 합계의 배송비와 무료 조건을 블록 품목의 배송 정보로 쓴다. 무료 조건이 있으면 0원은 조건 충족 결과이므로
     // 조건 미충족 시 금액은 알 수 없는 것으로 둔다. 확정은 하지 않는다.
-    const fee = parsed.shipping;
+    // 합계가 모두 0원인 업체는 장바구니에서 체크를 해제한 것이라, 무료 조건이 없으면 0원 배송비를 읽지 않는다.
+    const unchecked = parsed.merchandise === 0 && parsed.payable === 0;
+    const fee = unchecked && threshold === null ? null : parsed.shipping;
     if (fee !== null && section.drafts.length > 0) {
       const observation: ShippingObservation = threshold !== null
         ? { type: 'conditional', fee: fee > 0 ? fee : null, threshold, bundle: section.drafts.length > 1, evidence: totalEvidence }

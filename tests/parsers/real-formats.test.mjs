@@ -194,8 +194,8 @@ test('주문합계가 0원인 업체의 상품은 남기되 선택을 해제하�
     ...elevenRow('합성 용기', '뚜껑', 1, '6,000', '3,000', '50,000'),
     ...elevenTotal('0', null, '0'),
   ], 'elevenst');
-  // 일부만 반영한 소계는 어느 상품인지 확정할 수 없으므로 선택을 유지한다.
-  assert.deepEqual(result.items.map((i) => [i.productName, i.selected]), [['합성 화분', true], ['합성 모자', true], ['합성 용기', false]]);
+  // 첫 업체는 소계 6,000원과 맞는 상품이 하나뿐이라 다른 상품의 선택을 해제한다.
+  assert.deepEqual(result.items.map((i) => [i.productName, i.selected]), [['합성 화분', true], ['합성 모자', false], ['합성 용기', false]]);
   const box = result.items[2];
   assert.ok(box.warnings.some((w) => w.code === 'selection' && w.message.includes('선택을 해제')));
   assert.ok(result.warnings.some((w) => w.code === 'subtotal' && w.message.includes('0원') && w.message.includes('선택을 해제')));
@@ -216,19 +216,122 @@ test('YES24: 배송비가 없는 실제 복사본은 모든 품목을 배송비 
   assert.deepEqual(listShippingPending(result.shippingGroups, result.items, confirmed.confirmations), []);
 });
 
-// 업체 합계에 일부 상품만 반영되면 어느 상품인지 알 수 없으므로, 그 업체의 품목마다 요청할 상품인지 확인하게 표시한다.
-test('합계에 일부만 반영된 업체의 품목에는 선택 확인 표시를 남기고, 전체가 반영된 업체에는 남기지 않는다', () => {
+// 업체 합계에 일부 상품만 반영되고 합이 맞는 조합이 하나뿐이면 그 상품만 선택한다(2026-11-25 사용자 결정).
+const subsetStore = (rows, merchandise) => parse([
+  '합성식물스토어 찜하기합성식물',
+  ...rows.flatMap(([name, amount]) => elevenRow(name, '기본', 1, amount, '3,000', null)),
+  ...elevenTotal(merchandise, '3,000', '9,000'),
+  '합성용기스토어 찜하기합성용기',
+  ...elevenRow('합성 용기', '뚜껑', 1, '6,000', '3,000', '50,000'),
+  ...elevenTotal('6,000', '3,000', '9,000'),
+], 'elevenst');
+const states = (result) => result.items.map((i) => [i.selected, i.warnings.filter((w) => w.code === 'selection').length]);
+
+test('합계와 맞는 조합이 하나뿐이면 그 상품만 선택하고 해제한 상품과 전체 알림으로 알린다', () => {
+  const result = subsetStore([['합성 화분', '6,000'], ['합성 모자', '1,800'], ['합성 장갑', '2,500']], '8,500');
+  assert.deepEqual(states(result), [[true, 0], [false, 1], [true, 0], [true, 0]]);
+  assert.match(result.items[1].warnings.find((w) => w.code === 'selection').message, /선택을 해제했습니다/);
+  const notice = result.warnings.find((w) => w.code === 'subtotal' && w.message.includes('합성식물'));
+  assert.match(notice.message, /8,500원과 맞는 상품 2개만 선택.*1개/);
+  assert.equal(result.sellerSubtotals[0].selectionScope, 'subset');
+  // 합계에서 거꾸로 고른 상품의 금액은 확인됐다고 보지 않는다.
+  assert.deepEqual(result.items.slice(0, 3).map((i) => i.priceVerified), [false, false, false]);
+});
+
+test('합이 맞는 조합이 여럿이면 어느 상품인지 정하지 않고 모두 선택한 채 확인을 요청한다', () => {
+  const result = subsetStore([['합성 화분', '6,000'], ['합성 모자', '6,000'], ['합성 장갑', '2,500']], '8,500');
+  assert.deepEqual(states(result), [[true, 1], [true, 1], [true, 1], [true, 0]]);
+  assert.match(result.items[0].warnings.find((w) => w.code === 'selection').message, /일부만 반영/);
+});
+
+test('합이 맞는 조합이 없으면 선택을 바꾸지 않는다', () => {
+  const result = subsetStore([['합성 화분', '6,000'], ['합성 모자', '1,800']], '5,000');
+  // 알림의 금액은 천 단위를 구분한다.
+  assert.ok(result.warnings.some((w) => w.message.includes('5,000원') && w.message.includes('7,800원')));
+  assert.deepEqual(result.warnings.filter((w) => /\d{4,}원/.test(w.message)), []);
+  assert.deepEqual(result.items.map((i) => i.selected), [true, true, true]);
+});
+
+// ---- YES24 구역별 합계 (2026-11-25 두 번째 실제 복사본의 줄 구조) ----
+
+const yesBlock = (title, price, { option = null, status = '내일' } = {}) => [
+  title, `${price}원 ${price}원 (0% 할인) YES포인트 0원`, '소득공제', ...(option === null ? [] : [`선택사항 : ${option} 옵션변경`, '']),
+  '1', '', '수량감소수량증가', `변경    ${price}원    `, status, '주문하기', '나중에 주문', '리스트에 넣기', '삭제', '        ',
+];
+const yesOwnTotal = (merchandise, fee) =>
+  `예스24배송 상품 총 금액 : ${merchandise}원 ( + 배송비 ${fee}원 ) | YES포인트 총 적립액 : 0원 (기본 : 0원)`;
+const yesVendor = (seller, note, rows, merchandise, fee) => [
+  ` 업체배송 : ${seller} 판매자 상품 더보기 `, `배송비안내 : ${note}`, '상품정보    수량    상품금액    배송정보    주문', '        ',
+  ...rows, `업체배송(${seller}) 상품 총 금액 : ${merchandise}원 ( + 배송비 ${fee}원 ) | YES포인트 총 적립액 : 0원 (기본 : 0원)`,
+];
+const conditionalNote = '합성셀러에서 50,000원이상 구매시 무료배송 (배송비 3,000원)';
+
+test('YES24: 구역별 합계로 판매업체, 금액 확인, 배송비를 읽는다', () => {
   const result = parse([
-    '합성식물스토어 찜하기합성식물',
-    ...elevenRow('합성 화분', '소형', 1, '6,000', '3,000', null),
-    ...elevenRow('합성 모자', '초록', 1, '1,800', '3,000', null),
-    ...elevenTotal('6,000', '3,000', '9,000'),
-    '합성용기스토어 찜하기합성용기',
-    ...elevenRow('합성 용기', '뚜껑', 1, '6,000', '3,000', '50,000'),
-    ...elevenTotal('6,000', '3,000', '9,000'),
-  ], 'elevenst');
-  assert.deepEqual(
-    result.items.map((i) => [i.selected, i.warnings.some((w) => w.code === 'selection' && w.message.includes('일부만 반영'))]),
-    [[true, true], [true, true], [true, false]],
-  );
+    ...yesBlock('[도서] 합성 첫째 책', '13,500'),
+    ...yesBlock('합성 분류 없는 세트', '9,300'),
+    yesOwnTotal('22,800', '0'),
+    ...yesVendor('합성전집(전집)', '무료', yesBlock('[전집] 합성 전집', '81,000'), '81,000', '0'),
+    ...yesVendor('합성셀러', conditionalNote,
+      [...yesBlock('[문구/GIFT] [합성] 합성 메모지', '7,100'), ...yesBlock('[문구/GIFT] 합성 펜', '11,200')], '18,300', '3,000'),
+  ], 'yes24');
+  assert.deepEqual(result.items.map((i) => [i.productName, i.seller, i.calculatedAmount, i.priceVerified, i.selected]), [
+    ['합성 첫째 책', '예스24배송', 13500, true, true], ['합성 분류 없는 세트', '예스24배송', 9300, true, true],
+    ['합성 전집', '합성전집(전집)', 81000, true, true],
+    ['[합성] 합성 메모지', '합성셀러', 7100, true, true], ['합성 펜', '합성셀러', 11200, true, true],
+  ]);
+  assert.deepEqual(result.items.slice(0, 3).map((i) => [i.shippingType, i.displayedShippingFee, i.shippingFeeConfirmed]),
+    [['free', 0, false], ['free', 0, false], ['free', 0, false]]);
+  assert.deepEqual(result.shippingGroups.map((g) => [g.seller, g.itemIds.length, g.displayedFee, g.freeShippingThreshold, g.confirmedFee]),
+    [['합성셀러', 2, 3000, 50000, null]]);
+  assert.deepEqual(result.sellerSubtotals.map((s) => [s.seller, s.merchandise, s.shipping, s.payable, s.selectionScope]), [
+    ['예스24배송', 22800, 0, 22800, 'all'], ['합성전집(전집)', 81000, 0, 81000, 'all'], ['합성셀러', 18300, 3000, 21300, 'all'],
+  ]);
+  assert.deepEqual(result.warnings, []);
+});
+
+test('YES24: 선택사항은 옵션으로 읽고 옵션없음은 비운다', () => {
+  const result = parse([
+    ...yesBlock('[문구/GIFT] 합성 형광펜', '6,000', { option: 'SYN-5C' }),
+    ...yesBlock('[문구/GIFT] 합성 싸인펜', '11,200', { option: '[0000000]옵션없음' }),
+    yesOwnTotal('17,200', '0'),
+  ], 'yes24');
+  assert.deepEqual(result.items.map((i) => i.option), ['SYN-5C', null]);
+});
+
+test('YES24: 절판·일시품절 상품은 남기되 선택을 해제하고 합계 대조에서 뺀다', () => {
+  const result = parse([
+    ...yesBlock('[도서] 합성 파는 책', '13,500'),
+    ...yesBlock('[도서] 합성 절판 책', '10,800', { status: '절판' }),
+    ...yesBlock('[문구/GIFT] 합성 품절 펜', '3,500', { status: '일시품절' }),
+    yesOwnTotal('13,500', '0'),
+  ], 'yes24');
+  assert.deepEqual(result.items.map((i) => [i.selected, i.priceVerified]), [[true, true], [false, false], [false, false]]);
+  assert.match(result.items[1].warnings.find((w) => w.code === 'selection').message, /절판.*선택을 해제/);
+  assert.match(result.items[2].warnings.find((w) => w.code === 'selection').message, /일시품절/);
+  assert.deepEqual(result.warnings, []);
+});
+
+test('YES24: 합계가 읽은 상품보다 크면 복사하지 않은 상품이 있을 수 있다고 알린다', () => {
+  const result = parse([...yesBlock('[도서] 합성 책', '13,500'), yesOwnTotal('1,702,970', '0')], 'yes24');
+  assert.deepEqual(result.items.map((i) => [i.selected, i.priceVerified]), [[true, false]]);
+  assert.match(result.warnings.find((w) => w.code === 'subtotal').message, /1,702,970원.*13,500원.*복사하지 않은 상품/);
+});
+
+test('YES24: 합계가 0원인 구역은 선택을 해제하고, 합과 맞는 조합이 하나면 그 상품만 선택한다', () => {
+  const result = parse([
+    ...yesVendor('합성셀러', conditionalNote, yesBlock('[전집] 합성 해제 전집', '81,000'), '0', '0'),
+    ...yesVendor('합성문구', '무료',
+      [...yesBlock('[문구/GIFT] 합성 가위', '7,100'), ...yesBlock('[문구/GIFT] 합성 자', '11,200')], '11,200', '0'),
+  ], 'yes24');
+  assert.deepEqual(result.items.map((i) => i.selected), [false, false, true]);
+});
+
+test('YES24: 마지막 합계 뒤에 잘려 남은 상품은 배송비 미확인 묶음으로 둔다', () => {
+  const result = parse([
+    ...yesBlock('[도서] 합성 첫째 책', '13,500'), yesOwnTotal('13,500', '0'),
+    ...yesBlock('[도서] 합성 둘째 책', '9,000'), ...yesBlock('[도서] 합성 셋째 책', '8,000'),
+  ], 'yes24');
+  assert.deepEqual(result.items.map((i) => [i.shippingType, i.priceVerified]), [['free', true], ['unknown', false], ['unknown', false]]);
+  assert.deepEqual(result.shippingGroups.map((g) => [g.itemIds.length, g.displayedFee]), [[2, null]]);
 });

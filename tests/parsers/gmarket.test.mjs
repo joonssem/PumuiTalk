@@ -361,7 +361,23 @@ test('a real-layout subtotal covering only some rows is reported as a possible p
   const result = gmarketParser.parse(normalizeInput(partial), { importBatchId: 'g-real', importedAt: '2026-01-01T00:00:00Z' });
   assert.equal(result.items.length, 4);
   assert.equal(result.sellerSubtotals[0].selectionScope, 'subset');
-  assert.ok(result.warnings.some((w) => w.code === 'subtotal' && /일부 품목만 선택/.test(w.message)));
+  assert.ok(result.warnings.some((w) => w.code === 'subtotal' && /맞는 상품 \d+개만 선택/.test(w.message)));
+  // 4,500원과 맞는 행만 선택하고 같은 업체의 나머지 행은 남긴 채 해제한다.
+  const chosen = result.items.filter((i) => result.sellerSubtotals[0].itemIds.includes(i.id) && i.selected);
+  assert.deepEqual(chosen.map((i) => i.calculatedAmount), [4500]);
+});
+
+// 2026-11-25 사용자 확인: 장바구니에서 체크를 해제하면 상품금액·할인금액·배송비·주문금액이 0으로 표시된다.
+test('a seller block with all four amounts 0 is treated as unchecked in the cart', () => {
+  const block = (...amounts) => ['상품금액', amounts[0], '할인금액', '0원더하기', '배송비', amounts[1], '주문금액', amounts[2]].join('\n');
+  const checked = block('18,000원빼기', '3,000원계산값은', '21,000원');
+  assert.ok(REAL_LAYOUT.includes(checked));
+  const unchecked = REAL_LAYOUT.replace(checked, block('0원빼기', '0원계산값은', '0원'));
+  const result = gmarketParser.parse(normalizeInput(unchecked), { importBatchId: 'g-zero', importedAt: '2026-01-01T00:00:00Z' });
+  assert.deepEqual(result.items.map((i) => [i.seller, i.selected]),
+    [['(주)합성오피스', true], ['(주)합성오피스', true], ['합성셀러', false], ['합성OA몰', true]]);
+  assert.deepEqual(result.warnings.map((w) => w.code), ['subtotal']);
+  assert.match(result.warnings[0].message, /합성셀러.*선택을 해제/);
 });
 
 // 합성 입력. 품목에 배송 줄이 없고 업체 소계에만 배송비가 있는 실제 복사본 형태.

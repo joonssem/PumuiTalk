@@ -62,3 +62,20 @@ test('reads the real 아이스크림몰 cart layout with seller blocks and block
   assert.ok(result.items.every(i => i.priceVerified));
   assert.deepEqual(result.warnings, []);
 });
+
+// 2026-11-25 사용자 확인: 체크를 해제하면 업체 합계가 0원이다. 그 0원 배송비는 무료배송이 아니다.
+const uncheckedBlock = REAL_ISCREAM.replace('총 상품 금액 6,200원 + 배송비 3,000원 = 총 결제 예상금액 9,200원',
+  '총 상품 금액 0원 + 배송비 0원 = 총 결제 예상금액 0원');
+
+test('합계가 0원인 업체는 선택을 해제하고 0원 배송비를 무료로 읽지 않는다', () => {
+  assert.notEqual(uncheckedBlock, REAL_ISCREAM);
+  for (const [raw, shipping] of [
+    [uncheckedBlock, ['conditional', null]],
+    [uncheckedBlock.replaceAll('50,000원 이상 무료배송', ''), ['unknown', null]],
+  ]) {
+    const result = parse(raw);
+    const rows = result.items.filter((i) => i.seller === '(주) 합성오피스');
+    assert.deepEqual(rows.map((i) => i.selected), [false, false]);
+    assert.deepEqual(rows.map((i) => [i.shippingType, i.displayedShippingFee]), [shipping, shipping]);
+  }
+});

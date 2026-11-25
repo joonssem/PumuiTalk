@@ -134,6 +134,8 @@ export interface Draft {
   shipping: ShippingObservation | null;
   evidence: Evidence[];
   warnings: Warning[];
+  /** '절판'처럼 살 수 없다고 표시된 상태. 품목은 남기되 선택을 해제하고 합계 대조에서 뺀다. */
+  unavailable?: string;
 }
 
 export interface Section {
@@ -260,15 +262,22 @@ function price(draft: Draft, mode: Mode): Priced {
   };
 }
 
-function subsetMatches(values: number[], target: number): boolean {
-  if (values.length < 2 || values.length > 16) return false;
+/** 알림에 쓰는 금액 표기. */
+const won = (value: number) => `${value.toLocaleString('ko-KR')}원`;
+
+/** 합이 target인 진부분집합(비트 마스크). */
+function subsetMasks(values: number[], target: number): number[] {
+  const masks: number[] = [];
+  if (values.length < 2 || values.length > 16) return masks;
   for (let mask = 1; mask < (1 << values.length) - 1; mask++) {
     let sum = 0;
     for (let i = 0; i < values.length; i++) if (mask & (1 << i)) sum += values[i];
-    if (sum === target) return true;
+    if (sum === target) masks.push(mask);
   }
-  return false;
+  return masks;
 }
+
+const subsetMatches = (values: number[], target: number) => subsetMasks(values, target).length > 0;
 
 export function assemble(
   shop: Shop,
@@ -365,16 +374,19 @@ export function assemble(
 
     // 업체 소계 대조. 불일치와 0원은 경고를 남기고 품목을 유지한다.
     // 상품금액과 주문합계가 모두 0원이면 쇼핑몰에서 선택하지 않은 업체로 보고 선택만 해제한다(2026-11-25 결정).
-    // 일부만 반영한 소계는 어느 상품인지 확정할 수 없어 선택을 유지한다.
+    // 일부만 반영한 소계와 합이 맞는 조합이 하나뿐이면 그 상품만 선택하고, 여럿이면 선택을 유지한다(2026-11-25 결정).
     const notChosen = sub !== null && sub.merchandise === 0 && sub.payable === 0;
-    const totals = pairs.map((p) => p.priced.total);
+    const buyable = pairs.filter((p) => !p.draft.unavailable);
+    const totals = buyable.map((p) => p.priced.total);
     const allKnown = totals.every((t) => t !== null);
     const paySum = allKnown ? (totals as number[]).reduce((a, b) => a + b, 0) : null;
     const origSum = allKnown
-      ? pairs.reduce((a, p) => a + (p.priced.originalTotal as number), 0) : null;
+      ? buyable.reduce((a, p) => a + (p.priced.originalTotal as number), 0) : null;
     let merchandiseMatched = false;
     let discountedMatched = true;
     let selectionScope: SellerSubtotal['selectionScope'] = 'unknown';
+    const excluded = new Set<string>();
+    let subsetMask: number | null = null;
     if (notChosen) {
       warnings.push({
         code: 'subtotal', evidence: sub.evidence,
@@ -390,33 +402,50 @@ export function assemble(
         if (!discountedMatched) {
           warnings.push({
             code: 'subtotal', evidence: sub.evidence,
-            message: `${sellerLabel}의 상품금액 소계는 할인 전 금액 합계와 같지만 현재 금액 합계 ${paySum}원은 `
+            message: `${sellerLabel}의 상품금액 소계는 할인 전 금액 합계와 같지만 현재 금액 합계 ${won(paySum as number)}은 `
               + '소계의 할인·결제금액으로 확인되지 않습니다.',
           });
         }
       }
       if (merchandiseMatched) {
         selectionScope = 'all';
-      } else if (subsetMatches(totals as number[], sub.merchandise)
-        || subsetMatches(pairs.map((p) => p.priced.originalTotal as number), sub.merchandise)) {
-        selectionScope = 'subset';
+      } else {
+        const net = netMerchandise(sub);
+        // 소계가 현재 금액, 할인 전 금액, 할인 뺀 금액 중 어느 것이든 맞는 조합을 모은다.
+        const masks = new Set([
+          ...subsetMasks(totals as number[], sub.merchandise),
+          ...subsetMasks(buyable.map((p) => p.priced.originalTotal as number), sub.merchandise),
+          ...(net === null ? [] : subsetMasks(totals as number[], net)),
+        ]);
+        if (masks.size > 0) selectionScope = 'subset';
+        if (masks.size === 1 && sub.merchandise > 0) {
+          subsetMask = [...masks][0];
+          buyable.forEach((pair, index) => { if (!((subsetMask as number) & (1 << index))) excluded.add(pair.id); });
+        }
       }
       if (sub.merchandise === 0 && (paySum as number) > 0) {
         warnings.push({
           code: 'subtotal', evidence: sub.evidence,
-          message: `${sellerLabel}의 소계가 0원이지만 품목 금액 합계는 ${paySum}원입니다. 품목은 유지했습니다.`,
+          message: `${sellerLabel}의 소계가 0원이지만 품목 금액 합계는 ${won(paySum as number)}입니다. 품목은 유지했습니다.`,
+        });
+      } else if (subsetMask !== null) {
+        warnings.push({
+          code: 'subtotal', evidence: sub.evidence,
+          message: `${sellerLabel}의 상품금액 소계 ${won(sub.merchandise)}과 맞는 상품 ${buyable.length - excluded.size}개만 선택했습니다. `
+            + `나머지 ${excluded.size}개는 선택을 해제했으니 확인해 주세요.`,
         });
       } else if (!merchandiseMatched) {
         warnings.push({
           code: 'subtotal', evidence: sub.evidence,
-          message: `${sellerLabel}의 상품금액 소계 ${sub.merchandise}원이 품목 합계 ${paySum}원과 다릅니다.`
-            + (selectionScope === 'subset' ? ' 일부 품목만 선택된 소계일 수 있습니다.' : ''),
+          message: `${sellerLabel}의 상품금액 소계 ${won(sub.merchandise)}이 품목 합계 ${won(paySum as number)}과 다릅니다.`
+            + (selectionScope === 'subset' ? ' 일부 품목만 선택된 소계일 수 있습니다.' : '')
+            + (sub.merchandise > (paySum as number) ? ' 복사하지 않은 상품이 있을 수 있습니다. 장바구니 처음부터 합계까지 복사했는지 확인해 주세요.' : ''),
         });
       }
     } else if (sub && sub.merchandise !== null && !allKnown) {
       warnings.push({
         code: 'subtotal', evidence: sub.evidence,
-        message: `${sellerLabel}의 상품금액 소계 ${sub.merchandise}원을 품목 금액으로 대조할 수 없습니다.`,
+        message: `${sellerLabel}의 상품금액 소계 ${won(sub.merchandise)}을 품목 금액으로 대조할 수 없습니다.`,
       });
     } else if (sub && sub.payable === 0 && sub.merchandise === null) {
       warnings.push({
@@ -464,10 +493,10 @@ export function assemble(
         for (const fee of optionalFees) for (const base of [...possible]) possible.add(base + fee);
         if (!possible.has(sub.shipping)) {
           const conditional = optionalFees.length > 0
-            ? ` (무료 조건 배송비 ${optionalFees.join(', ')}원은 면제될 수 있음)` : '';
+            ? ` (무료 조건 배송비 ${optionalFees.map(won).join(', ')}은 면제될 수 있음)` : '';
           warnings.push({
             code: 'shipping', evidence: sub.evidence,
-            message: `${sellerLabel}의 배송비 소계 ${sub.shipping}원이 품목 배송비 합계 ${fixedFee}원${conditional}와 다릅니다.`,
+            message: `${sellerLabel}의 배송비 소계 ${won(sub.shipping)}이 품목 배송비 합계 ${won(fixedFee)}${conditional}과 다릅니다.`,
           });
         }
       }
@@ -476,9 +505,13 @@ export function assemble(
     for (const { draft, priced, id } of pairs) {
       const ship = draft.shipping;
       const itemWarnings = [...draft.warnings, ...priced.warnings];
-      if (notChosen) {
+      if (draft.unavailable) {
+        itemWarnings.push({ code: 'selection', message: `${draft.unavailable} 상품이라 선택을 해제했습니다. 구매할 수 있는지 확인해 주세요.` });
+      } else if (notChosen) {
         itemWarnings.push({ code: 'selection', message: '장바구니에서 선택하지 않은 업체로 보여 선택을 해제했습니다. 요청하려면 선택해 주세요.' });
-      } else if (selectionScope === 'subset') {
+      } else if (excluded.has(id)) {
+        itemWarnings.push({ code: 'selection', message: '장바구니 합계에 반영되지 않은 상품으로 보여 선택을 해제했습니다. 요청하려면 선택해 주세요.' });
+      } else if (selectionScope === 'subset' && subsetMask === null) {
         itemWarnings.push({ code: 'selection', message: '장바구니 합계에는 이 업체 상품의 일부만 반영됐습니다. 요청할 상품인지 확인해 주세요.' });
       }
       if (draft.quantity === null) {
@@ -490,9 +523,9 @@ export function assemble(
       items.push({
         id, importBatchId: context.importBatchId, shop, seller: draft.seller,
         productId: draft.productId, productName: draft.productName, option: draft.option,
-        productUrl: draft.productUrl, quantity: draft.quantity, unit: draft.unit, selected: !notChosen,
+        productUrl: draft.productUrl, quantity: draft.quantity, unit: draft.unit, selected: !notChosen && !excluded.has(id) && !draft.unavailable,
         ...priced.fields,
-        priceVerified: merchandiseMatched && discountedMatched && priced.basis !== 'unknown'
+        priceVerified: !draft.unavailable && merchandiseMatched && discountedMatched && priced.basis !== 'unknown'
           && priced.fields.discountedUnitPrice !== null && draft.quantity !== null,
         shippingGroupId: groupOf.get(id) ?? null,
         displayedShippingFee: ship?.fee ?? null,
