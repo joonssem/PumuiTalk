@@ -1,0 +1,16 @@
+node_modules/
+dist/
+target/
+local-data/
+.env
+.env.*
+*.udb
+*.udb-*
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.xlsx
+/tests/fixtures/*-001.txt
+/tests/fixtures/private/
+/image.webp
