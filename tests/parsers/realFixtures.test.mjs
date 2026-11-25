@@ -3,27 +3,43 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { analyzeCart } from '../../src/parsers/index.ts';
 
+// 행 수는 2026-11-25에 확인한 실제 복사본 기준이다.
 const fixtures = [
-  ['gmarket', 'gmarket-001.txt', 12],
-  ['iscreammall', 'iscreammall-001.txt', 7],
-  ['elevenst', 'elevenst-001.txt', 7],
+  ['gmarket', 'gmarket-001.txt', 7],
+  ['iscreammall', 'iscreammall-001.txt', 5],
+  ['elevenst', 'elevenst-001.txt', 11],
   ['yes24', 'yes24-001.txt', 10],
 ];
 
+async function readOptional(path) {
+  try {
+    return await readFile(new URL(`../fixtures/${path}`, import.meta.url), 'utf8');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return null;
+  }
+}
+
 for (const [shop, file, count] of fixtures) {
-  test(`${shop} 실제 원본의 상품 후보 행 수`, async (t) => {
-    let raw;
-    try {
-      raw = await readFile(new URL(`../fixtures/${file}`, import.meta.url), 'utf8');
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
+  test(`${shop} 실제 원본의 자동 판별과 상품 후보 행`, async (t) => {
+    const raw = await readOptional(file);
+    if (raw === null) {
       t.skip('실제 원본 미제공');
       return;
     }
 
     const context = { importBatchId: `fixture-${shop}`, importedAt: '2026-01-01T00:00:00Z' };
-    const result = analyzeCart(raw, context, shop);
+    const result = analyzeCart(raw, context);
     assert.equal(result.shop, shop);
     assert.equal(result.parsed?.items.length, count);
+
+    // 행별 [수량, 상품금액, 표시 배송비, 무료 기준]. 원본에서 나온 값이라 Git에 올리지 않는 파일에 둔다.
+    const expected = await readOptional('private/expected.json');
+    if (expected !== null) {
+      assert.deepEqual(
+        result.parsed.items.map((i) => [i.quantity, i.calculatedAmount, i.displayedShippingFee, i.freeShippingThreshold]),
+        JSON.parse(expected)[shop],
+      );
+    }
   });
 }

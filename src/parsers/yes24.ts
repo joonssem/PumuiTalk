@@ -1,5 +1,5 @@
 import { assemble, amountsIn, lineEvidence, parseLink, parseShipping, splitLines, toWon } from './cartCommon.ts';
-import type { Draft, Line, Section } from './cartCommon.ts';
+import type { Draft, Line, Section, ShippingObservation } from './cartCommon.ts';
 import type { ShopParser, Warning } from './types.ts';
 
 // 실제 복사본(2026-11) 형식: '[도서] 제목' → '정가 판매가 (N% 할인) YES포인트' → 수량 숫자 줄 → '수량감소수량증가'
@@ -9,13 +9,26 @@ const REAL_STEPPER = /^수량\s*감소\s*수량\s*증가$/;
 const REAL_PRICE = /^(\d{1,3}(?:,\d{3})+|\d+)\s*원(?:\s+(\d{1,3}(?:,\d{3})+|\d+)\s*원)?(?:\s*\(\s*\d+\s*%\s*할인\s*\))?/;
 const REAL_QUANTITY = /^\d{1,4}$/;
 const REAL_TOTAL = /^변경\s+(\d{1,3}(?:,\d{3})+|\d+)\s*원/;
+const REAL_PRICE_SUMMARY = /YES\s*포인트|%\s*할인/i;
 
-function isRealLayout(lines: Line[]): boolean {
-  return lines.some((l) => REAL_STEPPER.test(l.text)) && lines.some((l) => REAL_TITLE.test(l.text) && !parseLink(l.text));
+const isPriceSummary = (text: string) => REAL_PRICE.test(text) && REAL_PRICE_SUMMARY.test(text);
+
+// 상품명 줄: '[분류] 제목', 또는 분류 표시가 없는 세트 상품처럼 바로 다음이 가격 요약 줄인 줄.
+function realTitle(lines: Line[], index: number): string | null {
+  const text = lines[index].text;
+  if (parseLink(text)) return null;
+  const tagged = REAL_TITLE.exec(text);
+  if (tagged) return tagged[2].trim();
+  return !REAL_PRICE.test(text) && isPriceSummary(lines[index + 1]?.text ?? '') ? text : null;
 }
 
-function parseRealLayout(input: Parameters<ShopParser['parse']>[0], lines: Line[]): Section {
+function isRealLayout(lines: Line[]): boolean {
+  return lines.some((l) => REAL_STEPPER.test(l.text)) && lines.some((_, i) => realTitle(lines, i) !== null);
+}
+
+function parseRealLayout(input: Parameters<ShopParser['parse']>[0], lines: Line[]): { section: Section; warnings: Warning[] } {
   const section: Section = { seller: null, drafts: [], subtotal: null };
+  const warnings: Warning[] = [];
   let draft: Draft | null = null;
   let quantity: number | null = null;
   let originalUnit: number | null = null;
@@ -35,21 +48,29 @@ function parseRealLayout(input: Parameters<ShopParser['parse']>[0], lines: Line[
     }
     draft = null; quantity = null; originalUnit = null; saleUnit = null; lineTotal = null;
   };
-  for (const line of lines) {
+  for (const [index, line] of lines.entries()) {
     const t = line.text;
-    const title = REAL_TITLE.exec(t);
-    if (title && !parseLink(t)) {
+    const title = realTitle(lines, index);
+    if (title !== null) {
       flush();
       draft = {
-        seller: null, productName: title[2].trim(), productId: null, productUrl: null, option: null, quantity: null,
+        seller: null, productName: title, productId: null, productUrl: null, option: null, quantity: null,
         unit: null, original: null, payable: null, priceBasis: 'total', shipping: null,
         evidence: [lineEvidence(input, line, 'product-name')], warnings: [],
       };
       continue;
     }
+    const total = REAL_TOTAL.exec(t);
+    // 상품명이 없는데 합계 줄이 나오면(앞이 잘린 복사 등) 앞 품목에 덮어쓰지 않고 알린다.
+    if (total && (!draft || lineTotal !== null)) {
+      warnings.push({
+        code: 'boundary', evidence: lineEvidence(input, line, 'price'),
+        message: `상품명을 읽지 못한 행(합계 ${total[1]}원)을 제외했습니다. 첫 상품명부터 복사했는지 확인해 주세요.`,
+      });
+      continue;
+    }
     if (!draft) continue;
     const current: Draft = draft;
-    const total = REAL_TOTAL.exec(t);
     if (total) { lineTotal = toWon(total[1]); current.evidence.push(lineEvidence(input, line, 'price')); continue; }
     const price = saleUnit === null ? REAL_PRICE.exec(t) : null;
     if (price) {
@@ -65,7 +86,15 @@ function parseRealLayout(input: Parameters<ShopParser['parse']>[0], lines: Line[
     // 도착 예정, 소득공제, 버튼 줄은 품목 값이 아니다.
   }
   flush();
-  return section;
+  // 실제 복사본에는 배송비 표시가 없다. 전체를 한 번에 확인하도록 배송비 미확인 묶음 하나로 둔다(2026-11-25 결정).
+  if (section.drafts.length > 0) {
+    const shipping: ShippingObservation = {
+      type: 'unknown', fee: null, threshold: null, bundle: true,
+      evidence: { ...section.drafts[0].evidence[0], kind: 'shipping' },
+    };
+    for (const each of section.drafts) each.shipping = shipping;
+  }
+  return { section, warnings };
 }
 
 // 수량 컨트롤을 품목 확정 근거로 사용한다.
@@ -73,7 +102,12 @@ export const yes24Parser: ShopParser = {
   shop: 'yes24',
   parse(input, context) {
     const lines = splitLines(input.text);
-    if (isRealLayout(lines)) return assemble('yes24', 'yes24-0.3.0', [parseRealLayout(input, lines)], context);
+    if (isRealLayout(lines)) {
+      const real = parseRealLayout(input, lines);
+      const result = assemble('yes24', 'yes24-0.5.0', [real.section], context);
+      result.warnings.push(...real.warnings);
+      return result;
+    }
     const section: Section = { seller: null, drafts: [], subtotal: null };
     let draft: Draft | null = null;
     let anchored = false;

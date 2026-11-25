@@ -1,7 +1,7 @@
 import {
   assemble, lineEvidence, parseLink, parseShipping, readSubtotalBlock, splitLines, toWon,
 } from './cartCommon.ts';
-import type { Draft, Section } from './cartCommon.ts';
+import type { Draft, Section, ShippingObservation } from './cartCommon.ts';
 import type { Evidence, NormalizedInput, ShopParser, Warning } from './types.ts';
 
 export const ELEVENST_PARSER_VERSION = 'elevenst-0.1.0';
@@ -17,7 +17,12 @@ const SUBTOTAL_LINE = /^(?:업체|스토어)\s*주문\s*합계/;
 const STORE_LINE = /^(.+?)\s*스토어\s*찜하기\s*(.*)$/;
 const ITEM_END = /^장바구니에서\s*상품\s*삭제하기$/;
 // 상품 끝과 다음 상품 사이에 오는 안내 줄. 상품명으로 쓰지 않는다.
-const STORE_NOISE = /쿠폰\s*받기|쿠폰이\s*더\s*있어요|^도움말$|^할인\s*내역/;
+const STORE_NOISE = /쿠폰\s*받기|쿠폰이\s*더\s*있어요|^도움말$|^할인\s*내역|^상품\s*추가하기$/;
+// 실제 복사본의 배송비는 '배송비' 줄 다음 줄에 금액이 오고, 무료 조건과 묶음 안내가 별도 줄이다.
+const SHIPPING_LABEL = /^배송비$/;
+const SHIPPING_VALUE = /^(?:(?:\d{1,3}(?:,\d{3})+|\d+)\s*원|무료(?:\s*배송)?)$/;
+const ITEM_THRESHOLD = /^이\s*상품\s*(\d{1,3}(?:,\d{3})+|\d+)\s*원\s*이상\s*무료/;
+const BUNDLE_LINE = /^(\d+)\s*개\s*상품\s*함께\s*주문\s*시\s*묶음\s*배송비\s*(\d{1,3}(?:,\d{3})+|\d+)\s*원$/;
 // 라벨 뒤에 공백이나 콜론이 있어야 업체 줄이다. 상품명 "업체용 ..."을 업체로 오인하지 않기 위해서다.
 const SELLER_LINE = /^(?:판매자|업체)(?:\s*[:：]\s*|\s+)(.+)$/;
 const ADVERTISEMENT = /^(?:광고|AD|스폰서|파워\s*광고|추천\s*상품|함께\s*본\s*상품|이런\s*상품)(?:\s|$)/;
@@ -40,6 +45,35 @@ function newDraft(seller: string | null): Draft {
   };
 }
 
+// 실제 복사본은 묶음 안내가 없어도 같은 업체의 같은 배송비를 한 번만 부과한다(2026-11-25 사용자 확인).
+// 업체 소계의 배송비가 품목별 배송비의 합이면 따로 부과한 것으로 둔다.
+// 묶음 안내가 이미 있거나 배송비·무료 조건이 섞인 업체는 묶지 않고, 같은 값이 반복되면 확인하게 한다.
+function bundleSameShipping(section: Section) {
+  const separate = section.drafts.filter((d) => d.shipping && !d.shipping.bundle && (d.shipping.fee ?? 0) > 0);
+  if (separate.length < 2) return;
+  const key = (d: Draft) => `${d.shipping?.fee}/${d.shipping?.threshold}`;
+  const explicit = section.drafts.some((d) => d.shipping?.bundle);
+  if (!explicit && separate.every((d) => key(d) === key(separate[0]))) {
+    const first = separate[0].shipping as ShippingObservation;
+    if (section.subtotal?.shipping === (first.fee as number) * separate.length) return;
+    const shared: ShippingObservation = { ...first, type: 'bundle', bundle: true };
+    for (const draft of separate) draft.shipping = shared;
+    return;
+  }
+  // 명시된 묶음 밖의 상품은 따로 부과되므로(실제 복사본의 소계로 확인) 알리지 않는다.
+  if (explicit) return;
+  for (const draft of separate) {
+    const count = separate.filter((d) => key(d) === key(draft)).length;
+    if (count < 2) continue;
+    const fee = draft.shipping?.fee as number;
+    draft.warnings.push({
+      code: 'shipping', evidence: draft.shipping?.evidence,
+      message: `같은 판매업체의 상품 ${count}개에 배송비 ${fee.toLocaleString('ko-KR')}원이 각각 표시됐습니다. `
+        + '묶음 배송이면 한 번만 부과될 수 있으니 확인해 주세요.',
+    });
+  }
+}
+
 export const elevenstParser: ShopParser = {
   shop: 'elevenst',
   parse(input: NormalizedInput, context) {
@@ -51,10 +85,13 @@ export const elevenstParser: ShopParser = {
     let skipping = false;
     let awaitingItem = false;
     let draftStart: Evidence | null = null;
+    let storeLayout = false;
     const dropped: Warning[] = [];
 
     const flushDraft = () => {
       if (draft && draft.productName) {
+        // 실제 복사본의 금액은 수량을 합친 금액이다(2026-11-25 사용자 확인).
+        if (storeLayout) draft.priceBasis = 'total';
         if (draft.quantity === null && pendingQuantity !== null) draft.quantity = pendingQuantity;
         if (draft.quantity !== null && !draft.unit) draft.unit = '개';
         if (draft.original !== null && draft.payable !== null && draft.original < draft.payable) {
@@ -97,6 +134,7 @@ export const elevenstParser: ShopParser = {
       }
       const store = STORE_LINE.exec(text);
       if (store) {
+        storeLayout = true;
         skipping = false;
         awaitingItem = false;
         const seller = store[2].trim() || store[1].trim();
@@ -108,6 +146,18 @@ export const elevenstParser: ShopParser = {
       if (ITEM_END.test(text)) {
         flushDraft();
         awaitingItem = true;
+        continue;
+      }
+      // 묶음 안내는 바로 앞 N개 상품을 한 배송비로 묶는다.
+      const bundle = BUNDLE_LINE.exec(text);
+      if (bundle && !skipping) {
+        flushDraft();
+        const members: Draft[] = section.drafts.slice(-Number(bundle[1]));
+        const shared: ShippingObservation = {
+          type: 'bundle', fee: toWon(bundle[2]), bundle: true, evidence: lineEvidence(input, line, 'shipping'),
+          threshold: members.find((member) => member.shipping?.threshold != null)?.shipping?.threshold ?? null,
+        };
+        for (const member of members) member.shipping = shared;
         continue;
       }
       if (awaitingItem && !draft && !skipping) {
@@ -191,6 +241,19 @@ export const elevenstParser: ShopParser = {
         current.evidence.push(lineEvidence(input, line, 'price'));
         continue;
       }
+      if (storeLayout && SHIPPING_LABEL.test(text)) {
+        const next = lines[i + 1];
+        if (next && SHIPPING_VALUE.test(next.text) && !current.shipping) {
+          current.shipping = parseShipping(input, { text: `배송비 ${next.text}`, start: line.start, end: next.end });
+          i++;
+        }
+        continue;
+      }
+      const threshold = ITEM_THRESHOLD.exec(text);
+      if (threshold && current.shipping) {
+        current.shipping = { ...current.shipping, type: 'conditional', threshold: toWon(threshold[1]) };
+        continue;
+      }
       const shipping = parseShipping(input, line);
       if (shipping) {
         if (!current.shipping) current.shipping = shipping;
@@ -200,6 +263,7 @@ export const elevenstParser: ShopParser = {
     }
     flushDraft();
     if (section.drafts.length > 0 || section.subtotal) sections.push(section);
+    if (storeLayout) for (const each of sections) bundleSameShipping(each);
     const result = assemble('elevenst', ELEVENST_PARSER_VERSION, sections, context);
     result.warnings.push(...dropped);
     return result;

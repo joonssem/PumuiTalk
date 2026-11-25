@@ -88,7 +88,8 @@ const SUBTOTAL_LABEL = new RegExp(
 
 export function parseSubtotalText(text: string): ParsedSubtotal {
   const result: ParsedSubtotal = { merchandise: null, discount: null, shipping: null, payable: null };
-  for (const match of text.matchAll(SUBTOTAL_LABEL)) {
+  // G마켓 실제 복사본은 배송비 라벨 대신 '묶음배송비 적용 중'을 쓴다.
+  for (const match of text.replace(/묶음\s*배송비\s*적용\s*중/g, '배송비').matchAll(SUBTOTAL_LABEL)) {
     const label = match[1].replace(/\s+/g, '');
     const value = match[2] ? 0 : toWon(match[3]);
     const key = label === '상품금액' ? 'merchandise'
@@ -99,7 +100,7 @@ export function parseSubtotalText(text: string): ParsedSubtotal {
   return result;
 }
 
-const SUBTOTAL_CONTINUATION = /^(?:상품\s*금액|(?:차감액\s*)?할인\s*금액|배송비|결제\s*(?:예[정상]\s*)?금액|주문\s*(?:합계|금액)|총\s*합계|합계|[-−+]?\s*[\d,]+\s*원|무료)/;
+const SUBTOTAL_CONTINUATION = /^(?:묶음\s*배송비|상품\s*금액|(?:차감액\s*)?할인\s*금액|배송비|결제\s*(?:예[정상]\s*)?금액|주문\s*(?:합계|금액)|총\s*합계|합계|[-−+]?\s*[\d,]+\s*원|무료)/;
 
 /** 소계 표식 줄과 이어지는 라벨·값 줄을 묶어 해석한다. endIndex는 다음에 처리할 줄이다. */
 export function readSubtotalBlock(input: NormalizedInput, lines: Line[], index: number):
@@ -190,6 +191,11 @@ interface Priced {
   total: number | null;
   originalTotal: number | null;
   warnings: Warning[];
+}
+
+/** 상품금액 소계가 할인 전 값인 형식에서 할인액을 뺀 금액. 할인 표시가 없으면 null. */
+function netMerchandise(sub: SubtotalObservation): number | null {
+  return sub.merchandise !== null && sub.discount !== null && sub.discount > 0 ? sub.merchandise - sub.discount : null;
 }
 
 function price(draft: Draft, mode: Mode): Priced {
@@ -302,8 +308,8 @@ export function assemble(
     // 이 업체 행들의 표시 배송비로 쓴다. 확정은 하지 않으며 사용자가 confirmShippingFee로 확인한다.
     if (sub && sub.shipping !== null && sub.merchandise !== null && pairs.every((p) => p.draft.shipping === null)) {
       const totals = pairs.map((p) => p.priced.total);
-      const covered = totals.every((t) => t !== null) && (totals as number[]).reduce((a, b) => a + b, 0) === sub.merchandise;
-      if (covered) {
+      const sum = totals.every((t) => t !== null) ? (totals as number[]).reduce((a, b) => a + b, 0) : null;
+      if (sum !== null && (sum === sub.merchandise || sum === netMerchandise(sub))) {
         const fee = sub.shipping;
         const observation: ShippingObservation = {
           type: fee === 0 ? 'free' : 'paid', fee, threshold: null,
@@ -357,7 +363,10 @@ export function assemble(
       groupOf.set(pair.id, group.id);
     }
 
-    // 업체 소계 대조. 불일치와 0원은 경고만 남기고 품목을 유지한다.
+    // 업체 소계 대조. 불일치와 0원은 경고를 남기고 품목을 유지한다.
+    // 상품금액과 주문합계가 모두 0원이면 쇼핑몰에서 선택하지 않은 업체로 보고 선택만 해제한다(2026-11-25 결정).
+    // 일부만 반영한 소계는 어느 상품인지 확정할 수 없어 선택을 유지한다.
+    const notChosen = sub !== null && sub.merchandise === 0 && sub.payable === 0;
     const totals = pairs.map((p) => p.priced.total);
     const allKnown = totals.every((t) => t !== null);
     const paySum = allKnown ? (totals as number[]).reduce((a, b) => a + b, 0) : null;
@@ -366,11 +375,17 @@ export function assemble(
     let merchandiseMatched = false;
     let discountedMatched = true;
     let selectionScope: SellerSubtotal['selectionScope'] = 'unknown';
-    if (sub && sub.merchandise !== null && allKnown) {
-      merchandiseMatched = sub.merchandise === paySum || sub.merchandise === origSum;
+    if (notChosen) {
+      warnings.push({
+        code: 'subtotal', evidence: sub.evidence,
+        message: `${sellerLabel}의 상품금액과 주문합계가 0원이라 장바구니에서 선택하지 않은 업체로 보고 선택을 해제했습니다. 품목은 유지했습니다.`,
+      });
+    } else if (sub && sub.merchandise !== null && allKnown) {
+      const netMatched = netMerchandise(sub) === paySum;
+      merchandiseMatched = sub.merchandise === paySum || sub.merchandise === origSum || netMatched;
       if (merchandiseMatched && sub.merchandise !== paySum) {
         // 소계 상품금액이 할인 전 합계와 같으면 현재 금액은 할인액이나 결제금액으로 따로 확인한다.
-        discountedMatched = (sub.discount !== null && origSum !== null && origSum - sub.discount === paySum)
+        discountedMatched = netMatched || (sub.discount !== null && origSum !== null && origSum - sub.discount === paySum)
           || (sub.payable !== null && sub.payable - (sub.shipping ?? 0) === paySum);
         if (!discountedMatched) {
           warnings.push({
@@ -421,7 +436,7 @@ export function assemble(
         });
       }
     }
-    if (sub && sub.shipping !== null) {
+    if (sub && sub.shipping !== null && !notChosen) {
       // 고정 배송비와, 무료 조건이 있어 금액이 부과되거나 면제될 수 있는 배송비를 나눈다.
       let fixedFee = 0;
       const optionalFees: number[] = [];
@@ -461,6 +476,9 @@ export function assemble(
     for (const { draft, priced, id } of pairs) {
       const ship = draft.shipping;
       const itemWarnings = [...draft.warnings, ...priced.warnings];
+      if (notChosen) {
+        itemWarnings.push({ code: 'selection', message: '장바구니에서 선택하지 않은 업체로 보여 선택을 해제했습니다. 요청하려면 선택해 주세요.' });
+      }
       if (draft.quantity === null) {
         itemWarnings.push({ code: 'quantity', message: '수량을 읽지 못했습니다. 수량을 확인해 주세요.' });
       }
@@ -470,7 +488,7 @@ export function assemble(
       items.push({
         id, importBatchId: context.importBatchId, shop, seller: draft.seller,
         productId: draft.productId, productName: draft.productName, option: draft.option,
-        productUrl: draft.productUrl, quantity: draft.quantity, unit: draft.unit, selected: true,
+        productUrl: draft.productUrl, quantity: draft.quantity, unit: draft.unit, selected: !notChosen,
         ...priced.fields,
         priceVerified: merchandiseMatched && discountedMatched && priced.basis !== 'unknown'
           && priced.fields.discountedUnitPrice !== null && draft.quantity !== null,
