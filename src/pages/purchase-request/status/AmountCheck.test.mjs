@@ -28,11 +28,14 @@ test('금액 확인 체크는 상품명을 포함한 이름을 갖고 확인 가
     assert.doesNotMatch(input(open), /disabled|checked=/);
     assert.match(open, /상품금액 1,000원/);
     assert.match(input(open), /data-need-focus="amount"/);
+    assert.match(open, /data-todo="true"/);
+    assert.match(open, /▲ 확인 전/);
     assert.doesNotMatch(input(html(priced({ selected: false }))), /data-need-focus/);
 
     const checked = html(priced({ userVerified: true }));
     assert.match(input(checked), /checked/);
     assert.doesNotMatch(input(checked), /disabled|data-need-focus/);
+    assert.doesNotMatch(checked, /data-todo|▲/);
 
     const empty = html(createManualItem('yes24', '합성 금액 없음'));
     assert.match(input(empty), /disabled/);

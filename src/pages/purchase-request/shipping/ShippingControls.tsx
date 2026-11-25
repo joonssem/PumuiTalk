@@ -141,7 +141,7 @@ function Card({ card, index, onCreated, onRemoved, ...actions }: ShippingActions
   const act: Act = (text, onClick, extra = {}) => <button type="button" className={extra.primary ? 'ship-primary' : undefined}
     aria-label={`${label} ${text}`} aria-expanded={extra.expanded} onClick={onClick}>{text}</button>;
   const unconfirmed = card.itemIds.filter(id => !card.confirmedItemIds.includes(id));
-  const chip = card.status === 'confirmed' ? '✓ 확인함' : card.status === 'deferred' ? '담당자에게 맡김' : '▲ 확인 전';
+  const chip = card.status === 'confirmed' ? '✓ 확인함' : card.status === 'deferred' ? '→ 담당자에게 맡김' : '▲ 확인 전';
 
   return <article ref={ref} className="ship-card" tabIndex={-1} aria-labelledby={headingId} data-shipping-card={card.key}
     data-shipping-state={card.status} data-need-focus={card.status === 'pending' ? 'shipping' : undefined}>
@@ -210,7 +210,7 @@ export function ShippingControls({ cards, ...actions }: ShippingActions & { card
     <h2 ref={heading} id={headingId} tabIndex={-1}>배송비 확인</h2>
     <p>판매업체 묶음마다 확인해 주세요. 예산이나 담은 품목을 바꾸면 다시 확인해야 해요.</p>
     {cards.length === 0 ? <p>확인할 배송비가 없습니다.</p> : <>
-      <p className="ship-count">확인 전 {count('pending')}곳 · 담당자에게 맡김 {count('deferred')}곳 · 직접 확인 {count('confirmed')}곳</p>
+      <p className="ship-count" data-state={count('pending') ? 'todo' : 'done'}>{count('pending') ? '▲' : '✓'} 확인 전 {count('pending')}곳 · 담당자에게 맡김 {count('deferred')}곳 · 직접 확인 {count('confirmed')}곳</p>
       {cards.map((card, index) => <Card key={card.key} card={card} index={index + 1} onCreated={setFocusKey}
         onRemoved={() => heading.current?.focus()} {...actions} />)}
     </>}

@@ -41,6 +41,8 @@ test('품목 안 예산 칸과 분할 버튼은 품목별 이름으로 구분되
     const html = render(mod.InlineBudget, { ...props, item });
     assert.match(html, /aria-label="합성 필기구 예산"/);
     assert.match(html, /data-need-focus="budget"/);
+    assert.match(html, /data-todo="true"/);
+    assert.match(html, /▲ 입력 필요/);
     assert.match(html, /aria-label="합성 필기구 수량 분할"/);
     assert.match(html, /합성 최근/);
     assert.doesNotMatch(render(mod.InlineBudget, { ...props, item: { ...item, selected: false } }), /data-need-focus/);
@@ -58,6 +60,7 @@ test('품목 카드는 배송비 상태 한 줄과 확인 카드로 가는 버�
     const line = (confirmations = [], deferrals = []) => render(mod.ItemShipping, { item, cards: buildShippingCards([item], groups, confirmations, deferrals) });
     const pending = line();
     assert.match(pending, /배송비 확인 전/);
+    assert.match(pending, /data-todo="true"/);
     assert.match(pending, /aria-label="합성 그룹 배송비 확인하러 가기"/);
     assert.doesNotMatch(pending, /<input|자동 입력/);
     const confirmations = confirmShippingFee(groups, [item], [], { groupId: 'g1', fee: 3000, confirmedAt: '2026-11-25T00:00:00.000Z' }).confirmations;
@@ -80,11 +83,14 @@ test('목록 위 요약은 입력 필요와 확인 전을 나누고 둘 다 0일
     assert.match(html, /상품금액 2개/);
     assert.match(html, /배송비 1곳/);
     assert.doesNotMatch(html, /모두 끝났/);
+    assert.match(html, /data-state="todo"/);
     const onlyCheck = render(mod.InputProgress, { counts: counts({ budgetItemIds: [], input: 0 }) });
     assert.doesNotMatch(onlyCheck, /모두 끝났/);
     const done = render(mod.InputProgress, { counts: counts({ ...clear, deferredKeys: ['g'], deferred: 1 }) });
     assert.match(done, /입력과 확인이 모두 끝났어요/);
     assert.match(done, /담당자에게 맡김 1곳/);
+    assert.match(done, /data-state="done"/);
+    assert.match(done, /✓ 입력과 확인이 모두 끝났어요/);
     assert.doesNotMatch(done, /<button/);
   } finally { await server.close(); }
 });
@@ -101,7 +107,13 @@ test('보내기 전 확인은 남은 항목으로 가는 링크를 보이고 그
     const inputOnly = render(mod.SendCheck, { counts: counts({ amountItemIds: [], shippingKeys: [], unchecked: 0 }) });
     assert.doesNotMatch(inputOnly, /모두 끝났|확인 전 0/);
     assert.match(inputOnly, /입력 필요 1건/);
+    assert.match(html, /data-state="todo"/);
+    assert.match(html, /▲ 보내기 전 확인/);
+    const deferredOnly = render(mod.SendCheck, { counts: counts({ ...clear, deferredKeys: ['d'], deferred: 1 }) });
+    assert.match(deferredOnly, /data-state="done"/);
     const done = render(mod.SendCheck, { counts: counts(clear) });
+    assert.match(done, /data-state="done"/);
+    assert.match(done, /✓ 보내기 전 확인/);
     assert.match(done, /입력과 확인이 모두 끝났어요/);
     assert.doesNotMatch(done, /<a /);
   } finally { await server.close(); }

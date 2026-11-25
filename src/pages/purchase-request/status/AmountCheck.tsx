@@ -11,9 +11,14 @@ function hint(item: PurchaseItem): string {
 }
 
 /** 품목별 '금액 확인' 체크. 소계 대조로 확인된 금액은 풀 수 없고, 상품금액이 없으면 확인할 수 없다. */
-export function AmountCheck({ item, onChange }: { item: PurchaseItem; onChange: (item: PurchaseItem) => void }) {
+export function AmountCheck({ item, onChange, highlight = true }: {
+  item: PurchaseItem; onChange: (item: PurchaseItem) => void;
+  /** false이면 남은 확인 표시를 하지 않는다(담기 전 품목). */
+  highlight?: boolean;
+}) {
   const hintId = useId();
-  return <div className="amount-check">
+  const pending = highlight && item.selected && (item.calculatedAmount === null || !isAmountConfirmed(item));
+  return <div className="amount-check" data-todo={pending ? 'true' : undefined}>
     <label className="check">
       <input type="checkbox" aria-label={`${item.productName} 금액 확인`} aria-describedby={hintId}
         checked={isAmountConfirmed(item)} disabled={!canConfirmAmount(item) || item.priceVerified}
@@ -21,6 +26,7 @@ export function AmountCheck({ item, onChange }: { item: PurchaseItem; onChange: 
         onChange={event => onChange(setAmountConfirmed(item, event.target.checked))} />
       <span>금액 확인</span>
     </label>
+    {pending && <span className="todo-tag">▲ {item.calculatedAmount === null ? '입력 필요' : '확인 전'}</span>}
     <span id={hintId} className="amount-check-hint">{hint(item)}</span>
   </div>;
 }

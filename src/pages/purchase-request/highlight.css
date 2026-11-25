@@ -1,0 +1,52 @@
+/* 확인·입력이 남은 곳은 두꺼운 경고색 테두리와 ▲ 글자로, 끝낸 곳은 차분하게 보인다. */
+
+/* 품목 카드 */
+.item-card[data-state="todo"],.item-card[data-state="review"]{border:2px solid #a86a00;border-left-width:8px}
+.item-card[data-state="done"]{border-left:4px solid #8cc7a6}
+.item-card[data-state="off"]{border-style:dashed}
+.item-card:focus,.analysis-review:focus{outline:3px solid #2a47b8;outline-offset:2px}
+.card-flags{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin-bottom:12px}
+.item-card[data-state="todo"]>.card-flags,.item-card[data-state="review"]>.card-flags{margin:-16px -16px 14px;padding:10px 12px;background:#fff3d6;border-bottom:1px solid #a86a00;border-radius:0 9px 0 0}
+.card-flags>strong{color:#4a3000;font-size:.95rem}
+.flag{display:inline-flex;align-items:center;border-radius:6px;padding:3px 9px;font-size:.84rem;font-weight:800;line-height:1.4}
+.flag[data-flag="todo"]{background:#8a5300;color:#fff}
+.flag[data-flag="done"]{padding-left:0;color:#1e6a43}
+.flag[data-flag="deferred"]{background:#eef2f7;color:#34495f;border:1px dashed #5b6878}
+.flag[data-flag="off"]{padding-left:0;color:#4f5d6e}
+.flag[data-flag="note"]{background:#fff;color:#283748;border:1px solid #78879c}
+.card-flags .item-warnings{flex-basis:100%;margin:2px 0 0;color:#3d2800;font-size:.92rem;font-weight:700}
+
+/* 목록에서 남은 칸 */
+.todo-tag{display:inline-flex;margin-left:6px;border-radius:5px;padding:1px 7px;background:#8a5300;color:#fff;font-size:.76rem;font-weight:800}
+.amount-check[data-todo]{padding:8px 12px;border:2px solid #a86a00;border-radius:9px;background:#fff3d6}
+.amount-check[data-todo] .amount-check-hint{color:#3d2800;font-weight:700}
+.inline-field[data-todo] label{color:#4a3000}
+.inline-field[data-todo] input{border:2px solid #a86a00;background:#fff9ea}
+.inline-field[data-todo] input::placeholder{color:#6b5320}
+#purchase-items input[type="number"][data-need-focus="amount"]{border:2px solid #a86a00;background:#fff9ea}
+.inline-shipping[data-todo] .inline-shipping-row{padding:8px 12px;border:2px solid #a86a00;border-radius:9px;background:#fff3d6}
+.inline-shipping[data-todo] .inline-chip{background:#8a5300;color:#fff;font-size:.84rem}
+.inline-shipping[data-todo] .inline-note{color:#3d2800}
+
+/* 담기 전 분석 결과 */
+.results .purchase-status-summary>[data-attention="true"],.results .purchase-item-status>[data-attention="true"]{background:#edf2f7;color:#27364a}
+.analysis-review{margin:12px 0;padding:14px 16px;border:2px solid #a86a00;border-left-width:8px;border-radius:12px;background:#fff3d6;color:#3d2800}
+.analysis-review h3{margin:0;font-size:1.1rem}
+section.analysis-review p{margin:12px 0 6px;color:#3d2800}
+.review-warnings,.review-items{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+.review-warnings li{font-size:.9rem;font-weight:700;line-height:1.7;overflow-wrap:anywhere}
+.review-items{max-height:15rem;overflow:auto;padding:3px}
+.review-items li{display:flex;flex-wrap:wrap;gap:0 10px;align-items:center;font-size:.86rem}
+.review-items a{display:inline-flex;align-items:center;min-height:32px;color:#1f3a99;font-weight:800;font-size:.94rem;overflow-wrap:anywhere}
+section.results p.review-reminder{margin:16px 0 0;padding:10px 12px;border:2px solid #a86a00;border-radius:9px;background:#fff3d6;color:#3d2800;font-weight:800}
+.review-reminder a{display:inline-flex;align-items:center;min-height:32px;margin-left:8px;color:#1f3a99}
+
+/* 복사한 뒤 할 일 */
+.copy-result[data-state]{margin-top:12px;padding:14px 16px;border:3px solid;border-radius:12px}
+.copy-result[data-state="copied"]{border-color:#1e6a43;background:#eef8f2;color:#14472c}
+.copy-result[data-state="failed"]{border-color:#a86a00;background:#fff3d6;color:#3d2800}
+.copy-result strong{display:block;font-size:1.15rem}
+.final-message .copy-result p{margin:6px 0 0;color:inherit;font-size:1.02rem;font-weight:800}
+
+/* 끝낸 카드의 참고 알림은 차분하게 */
+.item-card[data-state="done"] .item-warnings{color:#4f5d6e}

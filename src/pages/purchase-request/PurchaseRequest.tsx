@@ -22,6 +22,13 @@ import { createPurchaseDraftStore, createRequestNumber } from '../../storage/pur
 import { analyzeCart } from '../../parsers/index.ts';
 import type { Detection, ParseResult, PurchaseItem, ShippingGroup, Shop } from '../../parsers/types.ts';
 import { createManualItem, editItem, filterItems, selectDraftItems, shopNames, shops } from './model.ts';
+import { itemTodo } from './status/item-todo.ts';
+import type { ItemTodo } from './status/item-todo.ts';
+import { AnalysisReview, ReviewReminder, reviewAnchor, reviewLabels } from './review/AnalysisReview.tsx';
+import { CopyResult } from './send/CopyResult.tsx';
+import { copyNotice } from './send/send-guide.ts';
+import type { CopyState } from './send/send-guide.ts';
+import './highlight.css';
 
 const draftStore = createPurchaseDraftStore(() => window.localStorage);
 
@@ -34,10 +41,35 @@ const asNumber = (value: string, min: number) => {
 
 function ShopOptions() { return <>{shops.map(shop => <option key={shop} value={shop}>{shopNames[shop]}</option>)}</>; }
 
-export function ItemCard({ item, onChange, onRemove, children }: { item: PurchaseItem; onChange: (item: PurchaseItem) => void; onRemove: () => void; children?: React.ReactNode }) {
+/** 구매 목록 카드 상단의 남은 항목. */
+function TodoFlags({ todo }: { todo: ItemTodo }) {
+  return <div className="card-flags">
+    {todo.state === 'todo' && <><strong>남은 항목 {todo.todos.length}개</strong>{todo.todos.map(label => <span key={label} className="flag" data-flag="todo">▲ {label}</span>)}</>}
+    {todo.state === 'done' && <span className="flag" data-flag="done">✓ 확인 완료</span>}
+    {todo.state === 'off' && <span className="flag" data-flag="off">선택 안 함 · 메시지에 담기지 않아요</span>}
+    {todo.deferred && <span className="flag" data-flag="deferred">→ 배송비는 담당자에게 맡김</span>}
+  </div>;
+}
+
+export function ItemCard({ item, onChange, onRemove, children, todo, review = false }: {
+  item: PurchaseItem; onChange: (item: PurchaseItem) => void; onRemove: () => void; children?: React.ReactNode;
+  /** 구매 목록: 남은 항목을 카드에 표시한다. */
+  todo?: ItemTodo;
+  /** 담기 전 분석 결과: 파서 경고를 카드 상단에 올린다. */
+  review?: boolean;
+}) {
   const isSplit = item.parentItemId !== null;
   const update = (changes: Partial<PurchaseItem>) => onChange(editItem(item, changes));
-  return <article className={`item-card ${!item.selected ? 'unselected' : ''}`}>
+  const flagged = review && item.warnings.length > 0;
+  const warnings = item.warnings.length > 0 && <ul className="item-warnings">{item.warnings.map((w, index) => <li key={index}>{w.message}</li>)}</ul>;
+  return <article className={`item-card ${!item.selected ? 'unselected' : ''}`} data-state={todo ? todo.state : flagged ? 'review' : undefined}
+    id={flagged ? reviewAnchor(item.id) : undefined} tabIndex={flagged ? -1 : undefined}>
+    {todo && <TodoFlags todo={todo} />}
+    {flagged && <div className="card-flags">
+      {reviewLabels(item.warnings).map(label => <span key={label} className="flag" data-flag="todo">▲ {label}</span>)}
+      <span className="flag" data-flag="note">{item.selected ? '담을 품목' : '담지 않음'}</span>
+      {warnings}
+    </div>}
     <div className="item-top"><label className="check"><input type="checkbox" checked={item.selected} onChange={e => update({ selected: e.target.checked })} /><span className="sr-only">{item.productName} 선택</span></label>
       <div className="item-heading"><span className="shop-tag">{shopNames[item.shop]}</span><span className="muted">{item.seller || '판매처 미확인'}</span></div>
       {!isSplit && <button type="button" className="text-button danger" onClick={onRemove}>삭제</button>}</div>
@@ -48,11 +80,11 @@ export function ItemCard({ item, onChange, onRemove, children }: { item: Purchas
       <label className="field">단가 <span className="sub-label">원</span><input type="number" min="0" step="1" readOnly={isSplit} value={item.discountedUnitPrice ?? ''} data-need-focus={item.selected && !isSplit && item.calculatedAmount === null ? 'amount' : undefined} onChange={e => update({ discountedUnitPrice: asNumber(e.target.value, 0) })} /></label>
       <label className="field">판매처<input readOnly={isSplit} value={item.seller ?? ''} placeholder="미확인" onChange={e => update({ seller: e.target.value || null })} /></label>
     </div>
-    <AmountCheck item={item} onChange={onChange} />
-    <PurchaseItemStatus item={item} />
+    <AmountCheck item={item} onChange={onChange} highlight={!review} />
+    {!todo && <PurchaseItemStatus item={item} />}
     {children}
     <div className="item-foot">{item.budgetName && <span>예산 <strong>{item.budgetName}</strong></span>}<span>계산 금액 <strong>{won(item.calculatedAmount)}</strong></span><span>표시 금액 {won(item.displayedPayableAmount)}</span><span>장바구니 배송비 표시 {won(item.displayedShippingFee)}</span></div>
-    {item.warnings.length > 0 && <ul className="item-warnings">{item.warnings.map((w, index) => <li key={index}>{w.message}</li>)}</ul>}
+    {!flagged && warnings}
   </article>;
 }
 
@@ -84,6 +116,7 @@ export function PurchaseRequest() {
   const [manualName, setManualName] = useState('');
   const [newShop, setNewShop] = useState<Shop>('gmarket');
   const [notice, setNotice] = useState('');
+  const [copyState, setCopyState] = useState<CopyState>(null);
   const [inputChanged, setInputChanged] = useState(false);
   const [inputError, setInputError] = useState('');
   const resultHeading = useRef<HTMLHeadingElement>(null);
@@ -115,6 +148,12 @@ export function PurchaseRequest() {
     budgetPending: pending.budgetItemIds.length, amountPending: pending.amountItemIds.length,
     shippingPending: pending.shippingKeys.length, shippingDeferred: pending.deferred, canCopy: savedPreview !== '',
   });
+  // 메시지가 바뀌면 이전 복사 결과를 지워 옛 메시지를 보내지 않게 한다.
+  useEffect(() => {
+    if (!copyState || copyState.text === savedPreview) return;
+    setCopyState(null);
+    setNotice(previous => previous === copyNotice(copyState.ok) ? '' : previous);
+  }, [copyState, savedPreview]);
   const draftDuplicates = new Set(findPotentialDuplicates(items, chosen).map(match => match.incomingItemId));
   const manualCandidate = manualName.trim() ? {
     id: '', shop: newShop, productName: manualName.trim(), seller: null, productId: null,
@@ -283,12 +322,15 @@ export function PurchaseRequest() {
   }
 
   async function copyPreview() {
+    const text = savedPreview;
+    let ok = true;
     try {
-      await navigator.clipboard.writeText(savedPreview);
-      setNotice('품의 메시지를 복사했습니다.');
+      await navigator.clipboard.writeText(text);
     } catch {
-      setNotice('미리보기에서 메시지를 직접 선택해 복사해 주세요.');
+      ok = false;
     }
+    setCopyState({ ok, text });
+    setNotice(copyNotice(ok));
   }
   return <div className="shell">
     <header className="topbar"><div className="brand"><span className="brand-mark">품</span><span>품의톡<small>구매 요청</small></span></div><span className="local-badge"><span /> 내 컴퓨터에서 작업 중</span></header>
@@ -304,21 +346,22 @@ export function PurchaseRequest() {
         </section>
         {analysis && <section className="panel results" id="analysis-results"><div className="section-heading"><div><div className="section-kicker">분석 결과</div><h2 ref={resultHeading} tabIndex={-1}>가져올 품목 확인</h2></div><a className="preview-link" href="#final-message">완성된 메시지 보기</a></div>
           {inputChanged && <p className="alert" role="status">입력이 바뀌었습니다. 아래는 이전 분석 결과입니다.</p>}
-          {analysis.detection.status === 'mixed' ? <div className="alert">여러 쇼핑몰이 섞여 있습니다. 쇼핑몰별로 나누어 다시 붙여넣어 주세요.</div> : analysis.detection.status === 'unsupported' ? <div className="alert">지원하지 않는 쇼핑몰입니다.</div> : !analysis.parsed ? <div className="alert">쇼핑몰을 확실히 판별하지 못했습니다. 쇼핑몰을 직접 선택해 다시 분석해 주세요.</div> : <><p className="result-note">{shopNames[analysis.shop!]} · 내용과 금액을 확인한 후 목록에 담아 주세요.</p><PurchaseStatusSummary items={drafts} />{analysis.parsed.warnings.map((w, i) => <div className="alert" key={i}>{w.message}</div>)}
+          {analysis.detection.status === 'mixed' ? <div className="alert">여러 쇼핑몰이 섞여 있습니다. 쇼핑몰별로 나누어 다시 붙여넣어 주세요.</div> : analysis.detection.status === 'unsupported' ? <div className="alert">지원하지 않는 쇼핑몰입니다.</div> : !analysis.parsed ? <div className="alert">쇼핑몰을 확실히 판별하지 못했습니다. 쇼핑몰을 직접 선택해 다시 분석해 주세요.</div> : <><p className="result-note">{shopNames[analysis.shop!]} · 내용과 금액을 확인한 후 목록에 담아 주세요.</p><AnalysisReview drafts={drafts} warnings={analysis.parsed.warnings} /><PurchaseStatusSummary items={drafts} />
             {drafts.length > 0 && <section aria-label="담기 전 예산 지정">
               <h3>담기 전 예산 지정</h3>
               <p>{chosen.length ? '선택한 품목에 예산을 지정하면 구매 목록에 담을 때 함께 옮겨집니다.' : '예산을 지정할 품목을 선택하고 상품명을 확인해 주세요.'}</p>
               <BudgetBulkBar key={drafts[0].importBatchId} items={chosen} recentBudgets={recentBudgets} favoriteBudgets={favorites} onAssignBudget={applyDraftBudget} />
             </section>}
-            <div className="cards">{drafts.map(item => <ItemCard key={item.id} item={item} onChange={next => setDrafts(prev => prev.map(i => i.id === next.id ? next : i))} onRemove={() => setDrafts(prev => prev.filter(i => i.id !== item.id))} />)}</div>
+            <div className="cards">{drafts.map(item => <ItemCard key={item.id} review item={item} onChange={next => setDrafts(prev => prev.map(i => i.id === next.id ? next : i))} onRemove={() => setDrafts(prev => prev.filter(i => i.id !== item.id))} />)}</div>
             {draftDuplicates.size > 0 && <div className="alert" role="status">목록에 비슷한 품목이 있습니다. {chosen.filter(item => draftDuplicates.has(item.id)).map(item => item.productName).join(', ')}</div>}
+            <ReviewReminder drafts={drafts} warnings={analysis.parsed.warnings} />
             <button className="primary add-button" type="button" onClick={addDrafts}>{draftDuplicates.size ? '중복 후보 포함해 담기' : '선택한 품목 담기'}</button></>}
         </section>}
         <section key={requestNumber} className="panel list-panel" id="purchase-items"><div className="section-heading"><div><div className="section-kicker">구매 목록</div><h2 ref={listHeading} tabIndex={-1}>담아둔 품목 <span className="title-count">{activeItems.length}</span></h2><p>수량과 단가를 직접 확인하고 필요한 품목을 선택하세요.</p></div></div>
           <div className="filters"><label className="search"><span aria-hidden="true">⌕</span><input aria-label="품목 검색" value={query} onChange={e => setQuery(e.target.value)} placeholder="상품명, 판매처, 옵션 검색" /></label><select aria-label="쇼핑몰 필터" value={shopFilter} onChange={e => setShopFilter(e.target.value as Shop | 'all')}><option value="all">전체 쇼핑몰</option><ShopOptions /></select><select aria-label="선택 상태 필터" value={selection} onChange={e => setSelection(e.target.value as typeof selection)}><option value="all">전체 상태</option><option value="selected">선택됨</option><option value="unselected">선택 안 됨</option></select></div>
           {pending.itemCount > 0 && <InputProgress counts={pending} />}
           <BudgetBulkBar items={visible} recentBudgets={recentBudgets} favoriteBudgets={favorites} onAssignBudget={applyBudget} />
-          {visible.length ? <div className="cards">{visible.map(item => <ItemCard key={item.id} item={item} onChange={next => setItems(prev => prev.map(i => i.id === next.id ? next : i))} onRemove={() => setItems(prev => prev.filter(i => i.id !== item.id))}>
+          {visible.length ? <div className="cards">{visible.map(item => <ItemCard key={item.id} item={item} todo={itemTodo(item, shippingCards.find(card => card.itemIds.includes(item.id)))} onChange={next => setItems(prev => prev.map(i => i.id === next.id ? next : i))} onRemove={() => setItems(prev => prev.filter(i => i.id !== item.id))}>
             <InlineBudget item={item} recentBudgets={recentBudgets} favoriteBudgets={favorites} onAssignBudget={applyBudget} onSplitItem={applySplit} onClearSplit={clearSplit} />
             <ItemShipping item={item} cards={shippingCards} />
           </ItemCard>)}</div> : <div className="empty"><div className="empty-icon">▧</div><strong>{items.length ? '조건에 맞는 품목이 없습니다' : '아직 담긴 품목이 없어요'}</strong><p>{items.length ? '검색어나 필터를 바꿔 보세요.' : '장바구니를 분석하거나 직접 품목을 등록해 보세요.'}</p></div>}
@@ -345,12 +388,13 @@ export function PurchaseRequest() {
       <section className="panel final-message" id="final-message" aria-labelledby="final-message-title">
         <div className="section-kicker">마지막 단계</div>
         <h2 id="final-message-title">완성된 품의 메시지</h2>
-        <p>메시지를 복사해 쿨메신저로 직접 보내세요.</p>
+        <p>메시지를 복사해 쿨메신저에서 품의 담당자에게 직접 보내세요.</p>
         {savedMessage && !savedMessage.ok && <p className="alert" role="alert">{savedMessage.message}</p>}
         <label className="sr-only" htmlFor="message-text">완성된 품의 메시지</label>
         <textarea id="message-text" readOnly value={savedPreview} placeholder="구매 목록에 품목을 담고 선택하면 완성된 메시지가 여기에 표시됩니다." />
         {pending.itemCount > 0 && <SendCheck counts={pending} />}
         <button type="button" className="primary" disabled={!savedPreview} onClick={copyPreview}>품의 메시지 복사</button>
+        <CopyResult copy={copyState} message={savedPreview} />
       </section>
       <div className="notice" role="status" aria-live="polite">{notice}</div>
     </main>

@@ -25,7 +25,7 @@
 .budget-split .sr-only,.budget-bulk-bar .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 
 /* 일괄 편집 바 */
-.budget-bulk-bar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:end;gap:8px 12px;background:#fff;border:2px solid #2a47b8;border-radius:12px;padding:12px 14px;margin:14px 0;box-shadow:0 6px 20px #28395620;color:#1d2a38}
+.budget-bulk-bar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:end;gap:8px 12px;background:#fff;border:1px solid #78879c;border-radius:12px;padding:12px 14px;margin:14px 0;box-shadow:0 6px 20px #28395620;color:#1d2a38}
 .budget-bulk-count{font-size:.92rem;align-self:end;min-height:44px;display:flex;align-items:center}
 .budget-bulk-field{display:grid;gap:5px;flex:1 1 200px;min-width:0}
 .budget-bulk-field label{font-size:.8rem;font-weight:700;color:#536476}

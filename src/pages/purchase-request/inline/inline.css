@@ -1,7 +1,10 @@
 /* 구매 목록 품목 카드 안 예산·배송비 입력. 공통 CSS는 건드리지 않고 inline- 접두 클래스만 쓴다. */
-.input-progress{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:14px 0 4px;padding:12px 14px;border:2px solid #2a47b8;border-radius:12px;background:#fff}
-.input-progress strong{font-size:.92rem}
-.input-progress span{font-size:.84rem;color:#5b6878}
+.input-progress{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:14px 0 4px;padding:14px 16px;border:2px solid #a86a00;border-left-width:8px;border-radius:12px;background:#fff3d6}
+.input-progress[data-state="done"]{border-color:#1e6a43;background:#eef8f2}
+.input-progress .progress-count{padding:6px 12px;border:2px solid #a86a00;border-radius:9px;background:#fff;color:#4a3000;font-size:1.12rem}
+.input-progress .progress-count[data-zero="true"]{border-color:#8cc7a6;color:#1e6a43}
+.input-progress .progress-done{color:#14472c;font-size:1.18rem}
+.input-progress span{font-size:.86rem;color:#33445a;font-weight:700}
 .input-progress button{min-height:44px}
 .input-progress-status{flex-basis:100%;margin:0;font-size:.82rem;color:#1e6a43;font-weight:700}
 .input-progress-status:empty{display:none}
@@ -26,9 +29,17 @@
 /* 배송비 확인 카드 */
 .ship-check{min-width:0}
 .ship-check h2:focus-visible,.ship-card:focus{outline:3px solid #2a47b8;outline-offset:2px}
-.ship-count{font-weight:700}
+.ship-check p.ship-count{display:inline-block;margin-top:8px;padding:6px 12px;border:2px solid #8cc7a6;border-radius:9px;color:#14472c;font-weight:800}
+.ship-check p.ship-count[data-state="todo"]{border-color:#a86a00;background:#fff3d6;color:#3d2800}
 .ship-card{margin-top:14px;border:1px solid #d5dce7;border-radius:12px;padding:14px;display:grid;gap:10px;min-width:0}
-.ship-card[data-shipping-state="pending"]{border-color:#c9a24d;background:#fffdf7}
+.ship-card[data-shipping-state="pending"]{border:2px solid #a86a00;border-left-width:8px}
+.ship-card[data-shipping-state="pending"] .ship-card-head .inline-chip{background:#8a5300;color:#fff;font-size:.9rem;padding:5px 12px}
+.ship-card[data-shipping-state="confirmed"]{border-color:#d5dce7;border-left:4px solid #8cc7a6}
+.ship-card[data-shipping-state="confirmed"] .ship-evidence{padding:0;background:transparent;font-size:.8rem}
+.ship-card[data-shipping-state="confirmed"] .ship-evidence dd{color:#4f5d6e}
+.ship-card[data-shipping-state="deferred"]{border:2px dashed #5b6878;background:#f5f7fa}
+.ship-card[data-shipping-state="deferred"] .ship-card-head .inline-chip{background:#fff;color:#34495f;border:1px dashed #5b6878}
+.ship-card[data-shipping-state="deferred"] .ship-evidence{background:#fff}
 .ship-card-head{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between}
 .ship-card h3{margin:0;font-size:.98rem;overflow-wrap:anywhere}
 .ship-card p{margin:0;font-size:.86rem;line-height:1.55;overflow-wrap:anywhere}
@@ -97,9 +108,10 @@
 .usage-guide>summary::before{content:"▸";margin-right:8px}
 .usage-guide[open]>summary::before{content:"▾"}
 .usage-guide ol{margin:8px 0 4px;padding-left:22px;line-height:1.8;font-size:.9rem}
-.send-check{margin:0 0 12px;padding:12px 14px;border:2px solid #c9a24d;border-radius:12px;background:#fffdf7}
-.send-check[data-clear="true"]{border-color:#8cc7a6;background:#f4fbf7}
-.send-check h3{margin:0 0 4px;font-size:.98rem}
-.send-check p{margin:4px 0 0}
+.send-check{margin:0 0 12px;padding:14px 16px;border:2px solid #a86a00;border-left-width:8px;border-radius:12px;background:#fff3d6}
+.send-check[data-state="done"]{border-color:#1e6a43;background:#eef8f2}
+.send-check h3{margin:0 0 4px;font-size:1.15rem;color:#3d2800}
+.send-check[data-state="done"] h3{color:#14472c}
+section.send-check p{margin:4px 0 0;color:#283748;font-weight:700}
 .send-check ul{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px 14px}
-.send-check a{display:inline-flex;align-items:center;min-height:44px;color:#2a47b8;font-weight:700}
+.send-check a{display:inline-flex;align-items:center;min-height:44px;color:#1f3a99;font-weight:800}

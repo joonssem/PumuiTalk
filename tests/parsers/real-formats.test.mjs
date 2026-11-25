@@ -215,3 +215,20 @@ test('YES24: 배송비가 없는 실제 복사본은 모든 품목을 배송비 
   const confirmed = confirmShippingFee(result.shippingGroups, result.items, [], { groupId: group.id, fee: 0, confirmedAt: context.importedAt });
   assert.deepEqual(listShippingPending(result.shippingGroups, result.items, confirmed.confirmations), []);
 });
+
+// 업체 합계에 일부 상품만 반영되면 어느 상품인지 알 수 없으므로, 그 업체의 품목마다 요청할 상품인지 확인하게 표시한다.
+test('합계에 일부만 반영된 업체의 품목에는 선택 확인 표시를 남기고, 전체가 반영된 업체에는 남기지 않는다', () => {
+  const result = parse([
+    '합성식물스토어 찜하기합성식물',
+    ...elevenRow('합성 화분', '소형', 1, '6,000', '3,000', null),
+    ...elevenRow('합성 모자', '초록', 1, '1,800', '3,000', null),
+    ...elevenTotal('6,000', '3,000', '9,000'),
+    '합성용기스토어 찜하기합성용기',
+    ...elevenRow('합성 용기', '뚜껑', 1, '6,000', '3,000', '50,000'),
+    ...elevenTotal('6,000', '3,000', '9,000'),
+  ], 'elevenst');
+  assert.deepEqual(
+    result.items.map((i) => [i.selected, i.warnings.some((w) => w.code === 'selection' && w.message.includes('일부만 반영'))]),
+    [[true, true], [true, true], [true, false]],
+  );
+});

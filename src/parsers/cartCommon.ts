@@ -478,6 +478,8 @@ export function assemble(
       const itemWarnings = [...draft.warnings, ...priced.warnings];
       if (notChosen) {
         itemWarnings.push({ code: 'selection', message: '장바구니에서 선택하지 않은 업체로 보여 선택을 해제했습니다. 요청하려면 선택해 주세요.' });
+      } else if (selectionScope === 'subset') {
+        itemWarnings.push({ code: 'selection', message: '장바구니 합계에는 이 업체 상품의 일부만 반영됐습니다. 요청할 상품인지 확인해 주세요.' });
       }
       if (draft.quantity === null) {
         itemWarnings.push({ code: 'quantity', message: '수량을 읽지 못했습니다. 수량을 확인해 주세요.' });

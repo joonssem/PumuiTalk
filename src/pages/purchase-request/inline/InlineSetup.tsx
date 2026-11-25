@@ -28,11 +28,12 @@ export function InlineBudget({ item, recentBudgets, favoriteBudgets, onAssignBud
     onAssignBudget([item.id], { id: match?.id ?? null, name });
   };
   const split = item.parentItemId !== null;
+  const needed = item.selected && item.budgetId === null && !split;
   return <div className="inline-budget">
-    <div className="inline-field">
-      <label htmlFor={id}>예산</label>
+    <div className="inline-field" data-todo={needed ? 'true' : undefined}>
+      <label htmlFor={id}>예산{needed && <span className="todo-tag">▲ 입력 필요</span>}</label>
       <input id={id} aria-label={`${item.productName} 예산`} list={listId} value={text} placeholder="예산명 입력 또는 선택"
-        data-need-focus={item.selected && item.budgetId === null && !split ? 'budget' : undefined}
+        data-need-focus={needed ? 'budget' : undefined}
         onChange={event => setText(event.target.value)} onBlur={commit}
         onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); commit(); } }} />
       <datalist id={listId}>{choices.map((choice, index) => <option key={`${choice.id ?? choice.name}-${index}`} value={choice.name} />)}</datalist>
@@ -73,7 +74,7 @@ export function ItemShipping({ item, cards }: { item: PurchaseItem; cards: reado
   if (!card) return null;
   const status = card.itemStates[item.id];
   const chip = status === 'confirmed' ? `✓ 직접 확인함 · ${won(card.confirmedFee ?? 0)}`
-    : status === 'deferred' ? '담당자에게 맡김'
+    : status === 'deferred' ? '→ 담당자에게 맡김'
       : card.reason === 'user-recheck' ? '▲ 배송비 다시 확인' : '▲ 배송비 확인 전';
   const action = status === 'pending' ? '배송비 확인하러 가기' : '배송비 보기';
   const jump = () => {
@@ -82,7 +83,7 @@ export function ItemShipping({ item, cards }: { item: PurchaseItem; cards: reado
     target?.scrollIntoView({ block: 'center' });
     target?.focus();
   };
-  return <div className="inline-shipping"><div className="inline-shipping-row">
+  return <div className="inline-shipping" data-todo={status === 'pending' ? 'true' : undefined}><div className="inline-shipping-row">
     <span className="inline-chip" data-attention={status !== 'confirmed'}>{chip}</span>
     <button type="button" className="text-button" aria-label={`${item.productName} ${action}`} onClick={jump}>{action}</button>
     {card.itemIds.length > 1 && <span className="inline-note">{card.itemIds.length}개 품목 묶음</span>}
@@ -101,11 +102,13 @@ export function InputProgress({ counts }: { counts: PendingCounts }) {
     const label = target.getAttribute('aria-label') ?? target.querySelector('h3')?.textContent ?? '입력 칸';
     setMessage(`다음 항목: ${label}`);
   };
-  const deferred = counts.deferred > 0 && <span>담당자에게 맡김 {counts.deferred}곳</span>;
-  return <section className="input-progress" aria-label="입력과 확인 요약">
-    {counts.input + counts.unchecked === 0
-      ? <><strong>입력과 확인이 모두 끝났어요</strong>{deferred}</>
-      : <><strong>입력 필요 {counts.input}건</strong><strong>확인 전 {counts.unchecked}건</strong>
+  const deferred = counts.deferred > 0 && <span>→ 담당자에게 맡김 {counts.deferred}곳</span>;
+  const clear = counts.input + counts.unchecked === 0;
+  const tile = (count: number, text: string) => <strong className="progress-count" data-zero={count === 0}>{count === 0 ? '✓' : '▲'} {text} {count}건</strong>;
+  return <section className="input-progress" data-state={clear ? 'done' : 'todo'} aria-label="입력과 확인 요약">
+    {clear
+      ? <><strong className="progress-done">✓ 입력과 확인이 모두 끝났어요</strong>{deferred}</>
+      : <>{tile(counts.input, '입력 필요')}{tile(counts.unchecked, '확인 전')}
         <span>예산 미지정 {counts.budgetItemIds.length}개 · 상품금액 {counts.amountItemIds.length}개 · 배송비 {counts.shippingKeys.length}곳</span>
         {deferred}
         <button type="button" className="secondary" onClick={next}>다음 항목으로</button></>}
@@ -119,8 +122,8 @@ export function SendCheck({ counts }: { counts: PendingCounts }) {
   const link = (count: number, text: string, anchor: string, selectors: readonly string[]) => count > 0
     && <li><a href={`#${anchor}`} onClick={event => { event.preventDefault(); jumpTo([...selectors, `#${anchor} h2`]); }}>{text}</a></li>;
   const clear = counts.input + counts.unchecked === 0;
-  return <section className="send-check" data-clear={clear && counts.deferred === 0} aria-labelledby={headingId}>
-    <h3 id={headingId}>보내기 전 확인</h3>
+  return <section className="send-check" data-state={clear ? 'done' : 'todo'} aria-labelledby={headingId}>
+    <h3 id={headingId}>{clear ? '✓' : '▲'} 보내기 전 확인</h3>
     {clear && <p>입력과 확인이 모두 끝났어요.</p>}
     {counts.unchecked > 0 && <p>확인 전 {counts.unchecked}건이 있어요. 그대로 보내도 담당자가 알 수 있어요.</p>}
     {counts.input > 0 && <p>입력 필요 {counts.input}건이 있어요. 그대로 보내면 예산이 '미지정'으로 표시돼요.</p>}
