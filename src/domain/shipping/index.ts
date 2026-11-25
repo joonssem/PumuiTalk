@@ -47,6 +47,8 @@ export type ConfirmShippingResult =
 interface Membership {
   members: PurchaseItem[];
   selected: PurchaseItem[];
+  /** 장바구니에서 가져온 묶음의 일부가 선택에서 빠졌는지(담지 않음·삭제·선택 해제). */
+  partial: boolean;
   budgetIds: string[];
   hasUnassignedBudget: boolean;
   basis: string;
@@ -61,7 +63,10 @@ function membership(group: ShippingGroup, counted: readonly PurchaseItem[]): Mem
     ...[...selected].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
       .map((item) => [item.id, item.quantity, item.budgetId]),
   ]);
-  return { members, selected, budgetIds, hasUnassignedBudget: selected.some((item) => item.budgetId === null), basis };
+  // 분할 행은 원본 품목이 담긴 것으로 본다.
+  const included = new Set(selected.flatMap((item) => (item.parentItemId === null ? [item.id] : [item.id, item.parentItemId])));
+  const partial = selected.length < members.length || group.itemIds.some((id) => !included.has(id));
+  return { members, selected, partial, budgetIds, hasUnassignedBudget: selected.some((item) => item.budgetId === null), basis };
 }
 
 /** 표시·예상 금액이 모두 0원으로 명시된 경우만 무료로 보고, 미확인(null)은 유료일 수 있다고 본다. */
@@ -91,7 +96,7 @@ export function reviewShippingGroups(
 
   const reviews = groups.map((group): ShippingGroupReview => {
     const m = membership(group, counted);
-    const selection = m.selected.length === 0 ? 'none' : m.selected.length === m.members.length ? 'all' : 'partial';
+    const selection = m.selected.length === 0 ? 'none' : m.partial ? 'partial' : 'all';
     const confirmation = latestConfirmation(confirmations, group.id);
     const reasons: string[] = [];
     let status: ShippingGroupStatus;
@@ -293,6 +298,7 @@ export function removeManualShippingGroup(
 
 // ---- 장바구니 표시 배송비 자동 입력 ----
 // 장바구니를 복사하면 배송비도 함께 읽히므로, 사용자가 따로 확정하지 않아도 표시된 배송비를 확정값으로 쓴다(사용자 요청).
+// 가져온 묶음의 일부만 담았으면 표시 금액이 맞지 않을 수 있어 자동 확정하지 않는다(2026-11-25 결정).
 // 저장하지 않고 매번 계산한다. 선택·수량·예산이 바뀌면 다시 계산되어 항상 현재 상태와 맞는다.
 // 사용자가 직접 확정한 값이 우선하고, 사용자가 확정한 뒤 내용이 바뀐 그룹은 자동 값으로 덮지 않고 다시 확인을 요청한다.
 
@@ -303,6 +309,8 @@ export type CartShippingPendingReason =
   | 'no-fee'
   /** 무료 조건이 있는데 품목 금액을 몰라 조건 충족 여부를 판단할 수 없다. */
   | 'amount-unknown'
+  /** 가져온 묶음의 일부만 담겨 있어 표시 배송비를 사람이 확인해야 한다. */
+  | 'partial-group'
   /** 유료 배송비가 여러 예산에 걸쳐 부담 예산을 정해야 한다. */
   | 'needs-budget'
   /** 사용자가 확정한 뒤 품목 선택·수량·예산이 바뀌었다. */
@@ -357,6 +365,7 @@ export function deriveCartShipping(
     }
     const decided = cartFee(group, m.selected);
     if ('reason' in decided) { pending.push({ groupId: group.id, itemIds: ids, reason: decided.reason }); continue; }
+    if (m.partial) { pending.push({ groupId: group.id, itemIds: ids, reason: 'partial-group' }); continue; }
     if (decided.fee > 0 && budgetCount(m) > 1) { pending.push({ groupId: group.id, itemIds: ids, reason: 'needs-budget' }); continue; }
     confirmations.push({
       groupId: group.id, fee: decided.fee, budgetId: decided.fee > 0 ? m.budgetIds[0] ?? null : null,

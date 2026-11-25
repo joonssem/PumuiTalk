@@ -5,7 +5,7 @@ import type { ShippingReview } from '../../../domain/shipping/index.ts';
 import { SplitEditor } from '../budget/BudgetControls.tsx';
 import type { BudgetChoice, BudgetControlsProps } from '../budget/BudgetControls.tsx';
 import { ShippingControls } from '../shipping/ShippingControls.tsx';
-import { noFeeReasonText, pendingReasonText, sameSellerUngrouped } from './inline-state.ts';
+import { pendingReasonText, pendingText, sameSellerUngrouped } from './inline-state.ts';
 import type { ShippingState, StepInfo, SummaryRow } from './inline-state.ts';
 import './inline.css';
 
@@ -129,7 +129,7 @@ export function InlineShipping({ item, items, groups, rawGroups, review, state, 
   let chip = '▲ 배송비 확인 필요';
   if (auto) chip = fee === 0 ? '✓ 장바구니 표시 무료배송 · 자동 0원' : `✓ 장바구니 표시 ${won(fee ?? 0)} 자동 입력`;
   else if (user) chip = `✓ 배송비 확정 ${won(fee ?? 0)}`;
-  else if (reason) chip = `▲ ${reason === 'no-fee' ? noFeeReasonText(rawGroup) : pendingReasonText[reason]}`;
+  else if (reason) chip = `▲ ${pendingText(rawGroup, reason)}`;
   const needsInput = !confirmed;
   return <div className="inline-shipping">
     <div className="inline-shipping-row">

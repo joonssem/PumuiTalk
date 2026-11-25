@@ -5,7 +5,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 import { createManualItem } from '../model.ts';
-import { buildShippingSummary, buildSteps, shippingStateOf } from './inline-state.ts';
+import { buildShippingSummary, buildSteps, shippingReasonTexts, shippingStateOf } from './inline-state.ts';
 import { deriveCartShipping, reviewShippingGroups } from '../../../domain/shipping/index.ts';
 
 const base = (name, over = {}) => ({ ...createManualItem('gmarket', name), seller: '합성업체', quantity: 1, discountedUnitPrice: 1000, calculatedAmount: 1000, budgetId: 'b', budgetName: '합성 예산', ...over });
@@ -98,5 +98,31 @@ test('배송비 요약 표와 진행 단계 목록이 상태 문구와 이동 �
     assert.match(rail, /배송비 확인/);
     assert.match(rail, /메시지 복사/);
     assert.match(rail, /예산 미지정 1개/);
+  } finally { await server.close(); }
+});
+
+test('묶음의 일부만 담은 배송비는 입력 필요가 아니라 확인 필요로 구분하고 상세 정리에도 사유를 보인다', async () => {
+  const a = base('합성 첫째', { id: 'a', shippingGroupId: 'g1' });
+  const b = base('합성 둘째', { id: 'b', shippingGroupId: 'g1', selected: false });
+  const groups = [group('g1', ['a', 'b'])];
+  const derived = deriveCartShipping(groups, [a, b], []);
+  const state = shippingStateOf(derived);
+  const rows = buildShippingSummary(derived.items, groups, reviewShippingGroups(groups, derived.items, derived.confirmations), state);
+  assert.equal(rows[0].status, 'needs-input');
+  assert.match(rows[0].statusText, /일부만 담음.*확인 필요/);
+
+  const reasons = shippingReasonTexts(groups, state);
+  assert.match(reasons.get('g1'), /묶음 일부만 담음 · 배송비 확인 필요/);
+
+  const server = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, ws: false }, appType: 'custom' });
+  try {
+    const { ShippingControls } = await server.ssrLoadModule('/src/pages/purchase-request/shipping/ShippingControls.tsx');
+    const props = { groups, items: [a, b], reasons, onConfirm() { throw new Error('사용자 입력 없이 확정함'); }, onClear() {} };
+    const html = renderToStaticMarkup(React.createElement(ShippingControls, props));
+    assert.match(html, /묶음 일부만 담음 · 배송비 확인 필요/);
+    assert.match(html, /참고 표시값.*3,000원/);
+    assert.match(html, /배송비 확정<\/button>/);
+    const done = renderToStaticMarkup(React.createElement(ShippingControls, { ...props, groups: [{ ...groups[0], confirmedFee: 3000 }] }));
+    assert.doesNotMatch(done, /묶음 일부만 담음/);
   } finally { await server.close(); }
 });

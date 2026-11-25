@@ -246,7 +246,8 @@ function price(draft: Draft, mode: Mode): Priced {
       originalUnitPrice: divide(orig), discountedUnitPrice: unit,
       displayedOriginalAmount: orig, displayedPayableAmount: pay,
       discountAmount: discounted ? (orig as number) - pay : null,
-      calculatedAmount: unit !== null && quantity !== null ? unit * quantity : null,
+      // 단가가 나누어떨어지지 않아도 라인 총액은 상품금액으로 보존한다.
+      calculatedAmount: quantity !== null ? pay : null,
       priceSource: 'line-total',
     },
     total: pay, originalTotal: orig ?? pay, warnings,

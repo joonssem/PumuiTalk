@@ -84,8 +84,11 @@ test('auto fees follow selection, quantity and budget changes because they are d
   assert.equal(budgeted.ok, true);
   const result = deriveCartShipping(groups, budgeted.items, []);
   assert.deepEqual(statusOf(groups, result).g, ['confirmed', 0]);
+  // 묶음의 일부를 빼면 표시 금액을 자동 확정하지 않는다(2026-11-25 결정).
   items = items.map((i) => (i.id === 'b' ? { ...i, selected: false } : i));
-  assert.deepEqual(statusOf(groups, deriveCartShipping(groups, items, [])).g, ['confirmed', 3000]);
+  const partial = deriveCartShipping(groups, items, []);
+  assert.deepEqual(statusOf(groups, partial).g, ['unconfirmed', null]);
+  assert.deepEqual(partial.pending, [{ groupId: 'g', itemIds: ['a'], reason: 'partial-group' }]);
 });
 
 test('a single budget is charged automatically; several budgets still need a decision', () => {

@@ -54,10 +54,24 @@ export function noFeeReasonText(group: Pick<ShippingGroup, 'displayedFee' | 'fre
 export const pendingReasonText: Record<CartShippingPendingReason, string> = {
   'no-fee': '배송비 표시 없음 · 입력 필요',
   'amount-unknown': '무료 조건 판단 불가 · 금액 확인 필요',
+  'partial-group': '묶음 일부만 담음 · 배송비 확인 필요',
   'needs-budget': '부담 예산 선택 필요',
   'user-recheck': '다시 확인 필요',
   'no-shipping-info': '배송 정보 없음 · 입력 필요',
 };
+
+/** 배송 그룹의 대기 사유 문구. */
+export function pendingText(group: Pick<ShippingGroup, 'displayedFee' | 'freeShippingThreshold'>, reason: CartShippingPendingReason): string {
+  return reason === 'no-fee' ? noFeeReasonText(group) : pendingReasonText[reason];
+}
+
+/** 대기 중인 배송 그룹별 사유 문구. 상세 정리의 배송비 카드에 쓴다. */
+export function shippingReasonTexts(groups: readonly ShippingGroup[], state: ShippingState): Map<string, string> {
+  return new Map(groups.flatMap(group => {
+    const reason = state.pendingByGroup.get(group.id);
+    return reason ? [[group.id, pendingText(group, reason)] as const] : [];
+  }));
+}
 
 /**
  * 이 품목과 같은 쇼핑몰·판매업체이면서 배송 그룹이 없고 분할되지 않은 선택 품목.
@@ -112,6 +126,7 @@ export function buildShippingSummary(items: readonly PurchaseItem[], groups: rea
     if (reason === 'needs-budget') { status = 'needs-budget'; statusText = '부담 예산 선택 필요'; }
     else if (reason === 'user-recheck') { status = 'stale'; statusText = '다시 확인 필요'; }
     else if (reason === 'amount-unknown') { statusText = '금액 확인 필요'; }
+    else if (reason === 'partial-group') { statusText = '일부만 담음 · 확인 필요'; }
     else if (reason === 'no-fee' && group.freeShippingThreshold !== null && group.displayedFee === null) { statusText = '무료 조건 미충족 · 입력 필요'; }
     else if (entry.status === 'confirmed' && state.autoGroups.has(group.id) && !state.userGroups.has(group.id)) {
       status = 'auto'; statusText = entry.confirmedFee === 0 ? '자동 입력 0원 (무료)' : `자동 입력 ${wonText(entry.confirmedFee ?? 0)}`;

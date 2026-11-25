@@ -38,3 +38,25 @@
   background: #fff1d5;
   color: #693e10;
 }
+
+.amount-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .75rem;
+  margin-top: .75rem;
+  font-size: .85rem;
+}
+
+.amount-check > label {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  min-height: 32px;
+  font-weight: 700;
+  color: #27364a;
+}
+
+.amount-check-hint {
+  color: #59697a;
+}

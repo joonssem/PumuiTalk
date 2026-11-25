@@ -85,6 +85,22 @@ function defaultCreateId(parentId: string, index: number): string {
   return `${parentId}#budget-${index + 1}`;
 }
 
+// 단가와 총액이 서로 맞는지. 사용자가 수량·단가를 고친 행(priceSource 'user')의 장바구니 표시 금액은 옛 값이라 비교하지 않는다.
+function unitIsReliable(item: PurchaseItem): boolean {
+  const unit = item.discountedUnitPrice;
+  return unit !== null && isWon(unit) && item.quantity !== null
+    && item.calculatedAmount === unit * item.quantity
+    && (item.priceSource === 'user' || item.displayedPayableAmount === null
+      || item.displayedPayableAmount === item.calculatedAmount)
+    && item.priceSource !== 'unknown';
+}
+
+/** 분할 전후에 보존해야 하는 원본 상품금액. 사용자가 고친 행은 계산 금액만 쓴다. null이면 먼저 단가를 입력해야 한다. */
+export function splitSourceAmount(item: PurchaseItem): number | null {
+  if (item.priceSource === 'user' || unitIsReliable(item)) return item.calculatedAmount;
+  return item.displayedPayableAmount ?? item.calculatedAmount;
+}
+
 /**
  * 한 품목의 수량을 여러 예산으로 나눈다. 수량 합과 상품금액 합은 원본과 같아야 한다.
  * 금액은 확정된 단가 × 수량으로만 배분하고, 근거가 없으면 반올림하지 않고 확인을 요청한다.
@@ -130,11 +146,8 @@ export function splitItemByBudget(
 
   // 금액 배분: 단가와 총액이 서로 맞는 경우에만 수량 비례로 배분한다.
   const unit = parent.discountedUnitPrice;
-  const unitReliable = unit !== null && isWon(unit)
-    && parent.calculatedAmount === unit * parent.quantity
-    && (parent.displayedPayableAmount === null || parent.displayedPayableAmount === parent.calculatedAmount)
-    && parent.priceSource !== 'unknown';
-  const total = unitReliable ? parent.calculatedAmount : parent.displayedPayableAmount ?? parent.calculatedAmount;
+  const unitReliable = unitIsReliable(parent);
+  const total = splitSourceAmount(parent);
 
   let amounts: number[];
   let amountSource: PurchaseItem['priceSource'];
@@ -190,7 +203,8 @@ export function splitItemByBudget(
       discountAmount: discountPerUnit === null ? null : discountPerUnit * allocation.quantity,
       priceSource: amountSource,
       priceVerified: known ? parent.priceVerified : false,
-      userVerified: false,
+      // 단가대로 나눈 금액만 원본의 사용자 확인을 이어받는다.
+      userVerified: known ? parent.userVerified : false,
       // 배송비 부담 예산은 확정하지 않는다.
       shippingFeeConfirmed: false,
       warnings: [...parent.warnings],

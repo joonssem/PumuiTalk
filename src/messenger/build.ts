@@ -1,4 +1,5 @@
 import type { PurchaseItem, ShippingGroup } from '../parsers/types.ts';
+import { isAmountConfirmed } from '../domain/purchase/amount.ts';
 import { isRequestDepartment } from '../domain/purchase/request-department.ts';
 import type { RequestDepartment } from '../domain/purchase/request-department.ts';
 import {
@@ -33,7 +34,6 @@ export const REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 const DEFAULT_PURPOSE = '물품 구입';
 const INDENT = '   ';
 
-const isConfirmed = (item: PurchaseItem) => item.priceVerified || item.userVerified;
 const amountOf = (value: number | null, confirmed: boolean): MessageAmount =>
   value === null ? { value: null, status: 'unknown' } : { value, status: confirmed ? 'confirmed' : 'unconfirmed' };
 
@@ -151,7 +151,7 @@ export function buildPurchaseMessage(input: BuildPurchaseMessageInput): BuildPur
       } else {
         shipping = { kind: 'item', fee: itemShippingFee(row) };
       }
-      const confirmed = isConfirmed(row);
+      const confirmed = isAmountConfirmed(row);
       return {
         number, productName: row.productName, shop: row.shop, seller: row.seller,
         option: row.option === '' ? null : row.option, productUrl: row.productUrl,

@@ -118,6 +118,13 @@ function storageError(error: unknown): StorageError {
   return { status: 'storage-error', reason: 'unknown' };
 }
 
+export const createRequestNumber = (): string => `PT-${crypto.randomUUID()}`;
+
+/** 새 요청: 새 요청번호로 품목·목적·배송비를 비운다. 예산 목록과 요청 부서는 유지한다. 저장은 호출자가 한다. */
+export function startNewRequestDraft(draft: PurchaseDraft, requestNumber: string = createRequestNumber()): PurchaseDraft {
+  return { ...draft, items: [], purpose: '', requestNumber, shippingGroups: [], shippingConfirmations: [] };
+}
+
 // 접근 자체가 거부될 수 있는 window.localStorage는 함수로 전달할 수 있다.
 export function createPurchaseDraftStore(adapter: DraftStorage | (() => DraftStorage)) {
   const storage = () => typeof adapter === 'function' ? adapter() : adapter;

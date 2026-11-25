@@ -10,11 +10,13 @@ import { findPotentialDuplicates } from '../../domain/purchase/duplicates.ts';
 import { applyShippingConfirmations, clearShippingConfirmation, confirmShippingFee, createManualShippingGroup, deriveCartShipping, removeManualShippingGroup, reviewShippingGroups } from '../../domain/shipping/index.ts';
 import type { ShippingConfirmation } from '../../domain/shipping/index.ts';
 import { PurchaseItemStatus, PurchaseStatusSummary } from './status/PurchaseStatusSummary.tsx';
+import { AmountCheck } from './status/AmountCheck.tsx';
+import { requestNewDraft } from './new-request.ts';
 import { ShippingControls } from './shipping/ShippingControls.tsx';
 import { InlineBudget, InlineShipping, InputProgress, ShippingSummary, StepRail } from './inline/InlineSetup.tsx';
-import { buildShippingSummary, buildSteps, pendingInputs, shippingStateOf } from './inline/inline-state.ts';
+import { buildShippingSummary, buildSteps, pendingInputs, shippingReasonTexts, shippingStateOf } from './inline/inline-state.ts';
 import { buildPurchaseMessage, REQUEST_ID_PATTERN } from '../../messenger/index.ts';
-import { createPurchaseDraftStore } from '../../storage/purchase-draft.ts';
+import { createPurchaseDraftStore, createRequestNumber } from '../../storage/purchase-draft.ts';
 import { analyzeCart } from '../../parsers/index.ts';
 import type { Detection, ParseResult, PurchaseItem, ShippingGroup, Shop } from '../../parsers/types.ts';
 import { createManualItem, editItem, filterItems, selectDraftItems, shopNames, shops } from './model.ts';
@@ -30,7 +32,7 @@ const asNumber = (value: string, min: number) => {
 
 function ShopOptions() { return <>{shops.map(shop => <option key={shop} value={shop}>{shopNames[shop]}</option>)}</>; }
 
-function ItemCard({ item, onChange, onRemove, children }: { item: PurchaseItem; onChange: (item: PurchaseItem) => void; onRemove: () => void; children?: React.ReactNode }) {
+export function ItemCard({ item, onChange, onRemove, children }: { item: PurchaseItem; onChange: (item: PurchaseItem) => void; onRemove: () => void; children?: React.ReactNode }) {
   const isSplit = item.parentItemId !== null;
   const update = (changes: Partial<PurchaseItem>) => onChange(editItem(item, changes));
   return <article className={`item-card ${!item.selected ? 'unselected' : ''}`}>
@@ -44,6 +46,7 @@ function ItemCard({ item, onChange, onRemove, children }: { item: PurchaseItem; 
       <label className="field">단가 <span className="sub-label">원</span><input type="number" min="0" step="1" readOnly={isSplit} value={item.discountedUnitPrice ?? ''} onChange={e => update({ discountedUnitPrice: asNumber(e.target.value, 0) })} /></label>
       <label className="field">판매처<input readOnly={isSplit} value={item.seller ?? ''} placeholder="미확인" onChange={e => update({ seller: e.target.value || null })} /></label>
     </div>
+    <AmountCheck item={item} onChange={onChange} />
     <PurchaseItemStatus item={item} />
     {children}
     <div className="item-foot">{item.budgetName && <span>예산 <strong>{item.budgetName}</strong></span>}<span>계산 금액 <strong>{won(item.calculatedAmount)}</strong></span><span>표시 금액 {won(item.displayedPayableAmount)}</span><span>장바구니 배송비 표시 {won(item.displayedShippingFee)}</span></div>
@@ -54,7 +57,7 @@ function ItemCard({ item, onChange, onRemove, children }: { item: PurchaseItem; 
 export function PurchaseRequest() {
   const [draftLoad] = useState(() => draftStore.load());
   const restored = draftLoad.status === 'loaded' ? draftLoad.draft : null;
-  const [requestNumber] = useState(() => restored && REQUEST_ID_PATTERN.test(restored.requestNumber) ? restored.requestNumber : `PT-${crypto.randomUUID()}`);
+  const [requestNumber, setRequestNumber] = useState(() => restored && REQUEST_ID_PATTERN.test(restored.requestNumber) ? restored.requestNumber : createRequestNumber());
   const draftReplaced = useRef(false);
   const [draftNotice, setDraftNotice] = useState(() => {
     switch (draftLoad.status) {
@@ -237,6 +240,24 @@ export function PurchaseRequest() {
     }
   }
 
+  function startNewRequest() {
+    const result = requestNewDraft(
+      { items, purpose, recentBudgets, favoriteBudgets: favorites, requestNumber, requestDepartment, shippingGroups, shippingConfirmations },
+      draftStore, message => window.confirm(message),
+    );
+    if (!result) return;
+    // 초안에 들어가는 값. 예산 목록과 요청 부서는 그대로 둔다.
+    setRequestNumber(result.draft.requestNumber);
+    setItems([]); setPurpose(''); setShippingGroups([]); setShippingConfirmations([]);
+    // 화면에만 있는 값
+    setRaw(''); setManualShop(''); setAnalysis(null); setDrafts([]); setInputChanged(false); setInputError('');
+    setManualName(''); setQuery(''); setShopFilter('all'); setSelection('all');
+    if (result.saved) draftReplaced.current = true;
+    setDraftNotice(result.notice);
+    setNotice(result.notice);
+    document.getElementById('cart-input')?.focus();
+  }
+
   async function copyPreview() {
     try {
       await navigator.clipboard.writeText(savedPreview);
@@ -268,7 +289,7 @@ export function PurchaseRequest() {
             {draftDuplicates.size > 0 && <div className="alert" role="status">목록에 비슷한 품목이 있습니다. {chosen.filter(item => draftDuplicates.has(item.id)).map(item => item.productName).join(', ')}</div>}
             <button className="primary add-button" type="button" onClick={addDrafts}>{draftDuplicates.size ? '중복 후보 포함해 담기' : '선택한 품목 담기'}</button></>}
         </section>}
-        <section className="panel list-panel" id="purchase-items"><div className="section-heading"><div><div className="section-kicker">구매 목록</div><h2 ref={listHeading} tabIndex={-1}>담아둔 품목 <span className="title-count">{activeItems.length}</span></h2><p>수량과 단가를 직접 확인하고 필요한 품목을 선택하세요.</p></div></div>
+        <section key={requestNumber} className="panel list-panel" id="purchase-items"><div className="section-heading"><div><div className="section-kicker">구매 목록</div><h2 ref={listHeading} tabIndex={-1}>담아둔 품목 <span className="title-count">{activeItems.length}</span></h2><p>수량과 단가를 직접 확인하고 필요한 품목을 선택하세요.</p></div></div>
           <div className="filters"><label className="search"><span aria-hidden="true">⌕</span><input aria-label="품목 검색" value={query} onChange={e => setQuery(e.target.value)} placeholder="상품명, 판매처, 옵션 검색" /></label><select aria-label="쇼핑몰 필터" value={shopFilter} onChange={e => setShopFilter(e.target.value as Shop | 'all')}><option value="all">전체 쇼핑몰</option><ShopOptions /></select><select aria-label="선택 상태 필터" value={selection} onChange={e => setSelection(e.target.value as typeof selection)}><option value="all">전체 상태</option><option value="selected">선택됨</option><option value="unselected">선택 안 됨</option></select></div>
           <InputProgress budgetCount={pending.budgetItemIds.length} shippingCount={pending.shippingKeys.length} />
           <ShippingSummary rows={summaryRows} />
@@ -284,7 +305,7 @@ export function PurchaseRequest() {
           {recentBudgets.length > 0 && <section className="panel"><h2>예산 즐겨찾기</h2>{recentBudgets.map(budget => <label key={budget.id}><input type="checkbox" checked={favorites.some(item => item.id === budget.id)} onChange={event => { const checked = event.target.checked; setFavorites(previous => checked ? [...previous, budget] : previous.filter(item => item.id !== budget.id)); }} />{budget.name}</label>)}</section>}
           {activeGroupIds.size > 0 && <div className="panel">
             {shippingReview.groups.some(group => group.status === 'stale') && <p className="alert" role="status">품목 선택, 수량 또는 예산이 바뀐 배송 그룹의 금액을 다시 확인해 주세요.</p>}
-            <ShippingControls groups={applicableGroups.filter(group => activeGroupIds.has(group.id))} items={shippingItems} onConfirm={confirmDelivery} onClear={groupId => setShippingConfirmations(previous => clearShippingConfirmation(previous, groupId))} />
+            <ShippingControls reasons={shippingReasonTexts(shippingGroups, shippingState)} groups={applicableGroups.filter(group => activeGroupIds.has(group.id))} items={shippingItems} onConfirm={confirmDelivery} onClear={groupId => setShippingConfirmations(previous => clearShippingConfirmation(previous, groupId))} />
           </div>}
         </details>}
       </div><aside className="side-column"><section className="panel request-info" id="request-info">
@@ -296,7 +317,7 @@ export function PurchaseRequest() {
           <p>품의 메시지는 맨 아래 '완성된 품의 메시지'에서 한 번에 확인합니다.</p>
         </section><section className="panel summary"><div className="section-kicker">현재 목록</div><h2>구매 현황</h2><div className="summary-row"><span>담긴 품목</span><strong>{activeItems.length}개</strong></div><div className="summary-row"><span>선택한 품목</span><strong>{selected.length}개</strong></div><div className="summary-total"><span>선택 품목 계산 금액</span><strong>{won(knownTotal)}</strong><small>{unknownCount ? `금액 미확인 ${unknownCount}개 제외` : '배송비 제외 · 확인 전 금액'}</small></div><div className="summary-help">배송비와 최종 금액은 주문 전 직접 확인해 주세요.</div></section>
         <section className="panel manual"><div className="section-kicker">직접 추가</div><h2>품목 직접 등록</h2><p>장바구니에 없는 물품도 추가할 수 있어요.</p><label className="field">쇼핑몰<select value={newShop} onChange={e => setNewShop(e.target.value as Shop)}><ShopOptions /></select></label><label className="field">상품명<input value={manualName} onChange={e => setManualName(e.target.value)} placeholder="상품명을 입력하세요" onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) addManual(); }} /></label>{manualDuplicate && <div className="alert" role="status">목록에 비슷한 품목이 있습니다.</div>}<button type="button" className="secondary" onClick={addManual}>{manualDuplicate ? '중복 후보 포함해 추가' : '+ 품목 추가'}</button></section>
-        <section className="panel"><h2>구매 요청 초안</h2><p>목록과 예산을 이 브라우저에 저장합니다. 붙여넣은 원문과 담기 전 품목은 저장하지 않습니다.</p><button type="button" className="secondary" onClick={saveDraft}>초안 저장</button><p role="status">{draftNotice}</p></section>
+        <section className="panel"><h2>구매 요청 초안</h2><p>목록과 예산을 이 브라우저에 저장합니다. 붙여넣은 원문과 담기 전 품목은 저장하지 않습니다.</p><div className="draft-actions"><button type="button" className="secondary" onClick={saveDraft}>초안 저장</button><button type="button" className="secondary" onClick={startNewRequest}>새 요청</button></div><p role="status">{draftNotice}</p><p>'새 요청'은 목록을 비우고 새 요청번호를 만듭니다. 같은 요청을 고쳐 다시 보낼 때는 누르지 않습니다.</p></section>
       </aside></div>
       <section className="panel final-message" id="final-message" aria-labelledby="final-message-title">
         <div className="section-kicker">마지막 단계</div>

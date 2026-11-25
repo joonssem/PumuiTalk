@@ -40,3 +40,16 @@ test('일괄 바는 선택 품목이 있을 때만 그리고 hideBulk로 숨길 
     assert.match(split, /<table class="budget-split-table"/); assert.match(split, /data-label="수량"/); assert.match(split, /남은 수량/);
   } finally { await server.close(); }
 });
+
+test('단가를 고친 품목의 분할은 고친 계산 금액을 원본으로 보고 옛 표시 금액을 쓰지 않는다 (합성 자료)', async () => {
+  const server = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, ws: false }, appType: 'custom' });
+  try {
+    const { SplitEditor } = await server.ssrLoadModule('/src/pages/purchase-request/budget/BudgetControls.tsx');
+    // 수량을 고쳐 단가를 알 수 없게 된 품목: 장바구니의 옛 표시 금액으로 나누지 않고 입력을 요청한다.
+    const edited = { id: 'e', productName: '합성 수정', quantity: 4, discountedUnitPrice: null, calculatedAmount: null,
+      displayedPayableAmount: 10000, priceSource: 'user', selected: true, budgetName: null };
+    const html = renderToStaticMarkup(React.createElement(SplitEditor, { item: edited, onSplitItem() { throw new Error('옛 금액으로 분할'); } }));
+    assert.match(html, /원본 상품금액이 미확인/);
+    assert.doesNotMatch(html, /수량 분할 적용/);
+  } finally { await server.close(); }
+});

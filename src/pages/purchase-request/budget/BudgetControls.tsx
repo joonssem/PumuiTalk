@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import type { PurchaseItem } from '../../../parsers/types.ts';
 import { compareConfirmedAmounts, validateSplit } from './split-validation.ts';
+import { splitSourceAmount } from '../../../domain/budget/index.ts';
 import './budget.css';
 
 export type BudgetChoice = { id: string | null; name: string };
@@ -91,7 +92,7 @@ export function SplitEditor({ item, onSplitItem, recentBudgets = [], favoriteBud
     ref.current?.focus();
   }, [focusRequest]);
   const validation = validateSplit(item.quantity, rows.map(row => ({ budgetName: row.budget.name, quantity: row.quantity })));
-  const originalAmount = item.displayedPayableAmount ?? item.calculatedAmount ?? null;
+  const originalAmount = splitSourceAmount(item);
   const amountCheck = confirmation ? compareConfirmedAmounts(originalAmount, rows.map(row => numberOrNull(row.amount))) : null;
   const errors = attempted ? [...validation.errors, ...(amountCheck?.error ? [amountCheck.error] : [])] : [];
   const change = (key: string, changes: Partial<Row>) => { setRows(prev => prev.map(row => row.key === key ? { ...row, ...changes } : row)); setServerError(''); setDone(false); };
