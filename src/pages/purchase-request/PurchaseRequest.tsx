@@ -1,0 +1,313 @@
+import type React from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { assignBudget, clearBudgetSplit, countableItems, splitItemByBudget } from '../../domain/budget/index.ts';
+import type { BudgetRef } from '../../domain/budget/index.ts';
+import { BudgetBulkBar, BudgetControls } from './budget/BudgetControls.tsx';
+import type { BudgetChoice, SplitAllocation, SplitResult } from './budget/BudgetControls.tsx';
+import type { RequestDepartment } from '../../domain/purchase/request-department.ts';
+import { RequestDepartmentField } from './request-department/RequestDepartmentField.tsx';
+import { findPotentialDuplicates } from '../../domain/purchase/duplicates.ts';
+import { applyShippingConfirmations, clearShippingConfirmation, confirmShippingFee, createManualShippingGroup, deriveCartShipping, removeManualShippingGroup, reviewShippingGroups } from '../../domain/shipping/index.ts';
+import type { ShippingConfirmation } from '../../domain/shipping/index.ts';
+import { PurchaseItemStatus, PurchaseStatusSummary } from './status/PurchaseStatusSummary.tsx';
+import { ShippingControls } from './shipping/ShippingControls.tsx';
+import { InlineBudget, InlineShipping, InputProgress, ShippingSummary, StepRail } from './inline/InlineSetup.tsx';
+import { buildShippingSummary, buildSteps, pendingInputs, shippingStateOf } from './inline/inline-state.ts';
+import { buildPurchaseMessage, REQUEST_ID_PATTERN } from '../../messenger/index.ts';
+import { createPurchaseDraftStore } from '../../storage/purchase-draft.ts';
+import { analyzeCart } from '../../parsers/index.ts';
+import type { Detection, ParseResult, PurchaseItem, ShippingGroup, Shop } from '../../parsers/types.ts';
+import { createManualItem, editItem, filterItems, selectDraftItems, shopNames, shops } from './model.ts';
+
+const draftStore = createPurchaseDraftStore(() => window.localStorage);
+
+type Analysis = { detection: Detection; parsed: ParseResult | null; shop: Shop | null };
+const won = (value: number | null) => value === null ? '확인 필요' : `${value.toLocaleString('ko-KR')}원`;
+const asNumber = (value: string, min: number) => {
+  if (!/^\d+$/.test(value)) return null;
+  const n = Number(value); return Number.isSafeInteger(n) && n >= min ? n : null;
+};
+
+function ShopOptions() { return <>{shops.map(shop => <option key={shop} value={shop}>{shopNames[shop]}</option>)}</>; }
+
+function ItemCard({ item, onChange, onRemove, children }: { item: PurchaseItem; onChange: (item: PurchaseItem) => void; onRemove: () => void; children?: React.ReactNode }) {
+  const isSplit = item.parentItemId !== null;
+  const update = (changes: Partial<PurchaseItem>) => onChange(editItem(item, changes));
+  return <article className={`item-card ${!item.selected ? 'unselected' : ''}`}>
+    <div className="item-top"><label className="check"><input type="checkbox" checked={item.selected} onChange={e => update({ selected: e.target.checked })} /><span className="sr-only">{item.productName} 선택</span></label>
+      <div className="item-heading"><span className="shop-tag">{shopNames[item.shop]}</span><span className="muted">{item.seller || '판매처 미확인'}</span></div>
+      {!isSplit && <button type="button" className="text-button danger" onClick={onRemove}>삭제</button>}</div>
+    <div className="fields">
+      <label className="field wide">상품명<input readOnly={isSplit} value={item.productName} onChange={e => update({ productName: e.target.value })} /></label>
+      <label className="field">옵션<input readOnly={isSplit} value={item.option ?? ''} placeholder="옵션 없음" onChange={e => update({ option: e.target.value || null })} /></label>
+      <label className="field">수량<input type="number" min="1" step="1" readOnly={isSplit} value={item.quantity ?? ''} onChange={e => update({ quantity: asNumber(e.target.value, 1) })} /></label>
+      <label className="field">단가 <span className="sub-label">원</span><input type="number" min="0" step="1" readOnly={isSplit} value={item.discountedUnitPrice ?? ''} onChange={e => update({ discountedUnitPrice: asNumber(e.target.value, 0) })} /></label>
+      <label className="field">판매처<input readOnly={isSplit} value={item.seller ?? ''} placeholder="미확인" onChange={e => update({ seller: e.target.value || null })} /></label>
+    </div>
+    <PurchaseItemStatus item={item} />
+    {children}
+    <div className="item-foot">{item.budgetName && <span>예산 <strong>{item.budgetName}</strong></span>}<span>계산 금액 <strong>{won(item.calculatedAmount)}</strong></span><span>표시 금액 {won(item.displayedPayableAmount)}</span><span>장바구니 배송비 표시 {won(item.displayedShippingFee)}</span></div>
+    {item.warnings.length > 0 && <ul className="item-warnings">{item.warnings.map((w, index) => <li key={index}>{w.message}</li>)}</ul>}
+  </article>;
+}
+
+export function PurchaseRequest() {
+  const [draftLoad] = useState(() => draftStore.load());
+  const restored = draftLoad.status === 'loaded' ? draftLoad.draft : null;
+  const [requestNumber] = useState(() => restored && REQUEST_ID_PATTERN.test(restored.requestNumber) ? restored.requestNumber : `PT-${crypto.randomUUID()}`);
+  const draftReplaced = useRef(false);
+  const [draftNotice, setDraftNotice] = useState(() => {
+    switch (draftLoad.status) {
+      case 'loaded': return '저장한 초안을 불러왔습니다.';
+      case 'corrupt': return '저장한 초안을 읽을 수 없습니다.';
+      case 'unsupported-version': return '이 버전에서 열 수 없는 초안입니다.';
+      case 'storage-error': return '브라우저 저장소에 접근할 수 없습니다.';
+      default: return '';
+    }
+  });
+  const [raw, setRaw] = useState('');
+  const [manualShop, setManualShop] = useState<Shop | ''>('');
+  const [analysis, setAnalysis] = useState<Analysis | null>(null);
+  const [drafts, setDrafts] = useState<PurchaseItem[]>([]);
+  const [items, setItems] = useState<PurchaseItem[]>(() => [...(restored?.items ?? [])]);
+  const [shippingGroups, setShippingGroups] = useState<ShippingGroup[]>(() => [...(restored?.shippingGroups ?? [])]);
+  const [shippingConfirmations, setShippingConfirmations] = useState<ShippingConfirmation[]>(() => [...(restored?.shippingConfirmations ?? [])]);
+  const [query, setQuery] = useState('');
+  const [shopFilter, setShopFilter] = useState<Shop | 'all'>('all');
+  const [selection, setSelection] = useState<'all' | 'selected' | 'unselected'>('all');
+  const [manualName, setManualName] = useState('');
+  const [newShop, setNewShop] = useState<Shop>('gmarket');
+  const [notice, setNotice] = useState('');
+  const [inputChanged, setInputChanged] = useState(false);
+  const [inputError, setInputError] = useState('');
+  const resultHeading = useRef<HTMLHeadingElement>(null);
+  const listHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (analysis) resultHeading.current?.focus(); }, [analysis]);
+  const [requestDepartment, setRequestDepartment] = useState<RequestDepartment | null>(restored?.requestDepartment ?? null);
+  const [purpose, setPurpose] = useState(restored?.purpose ?? '');
+  const [recentBudgets, setRecentBudgets] = useState<BudgetRef[]>(() => (restored?.recentBudgets ?? []).map(budget => ({ ...budget, id: budget.id ?? `budget:${budget.name}` })));
+  const [favorites, setFavorites] = useState<BudgetRef[]>(() => (restored?.favoriteBudgets ?? []).map(budget => ({ ...budget, id: budget.id ?? `budget:${budget.name}` })));
+  const activeItems = useMemo(() => countableItems(items), [items]);
+  const visible = useMemo(() => filterItems(activeItems, query, shopFilter, selection), [activeItems, query, shopFilter, selection]);
+  const selected = activeItems.filter(item => item.selected);
+  const knownTotal = selected.reduce((sum, item) => sum + (item.calculatedAmount ?? 0), 0);
+  const unknownCount = selected.filter(item => item.calculatedAmount === null).length;
+
+  const chosen = selectDraftItems(drafts);
+  const shippingItems = activeItems.map(item => item.selected && !item.productName.trim() ? { ...item, selected: false } : item);
+  // 장바구니 표시 배송비는 자동으로 확인하고, 사용자가 확정한 값만 저장한다. 사용자가 입력해야 하는 곳은 pending으로 남는다.
+  const derivedShipping = deriveCartShipping(shippingGroups, shippingItems, shippingConfirmations);
+  const shippingState = shippingStateOf(derivedShipping);
+  const shippingReview = reviewShippingGroups(shippingGroups, derivedShipping.items, derivedShipping.confirmations);
+  const applicableGroups = applyShippingConfirmations(shippingGroups, derivedShipping.items, derivedShipping.confirmations);
+  const activeGroupIds = new Set(shippingReview.groups.filter(group => group.memberItemIds.length > 0).map(group => group.groupId));
+  const pending = pendingInputs(shippingItems, derivedShipping.pending);
+  const messageItems = derivedShipping.items.filter(item => item.selected);
+  const savedMessage = messageItems.length ? buildPurchaseMessage({
+    purpose, requestId: requestNumber, requestDepartment, items: messageItems, shippingGroups: applicableGroups,
+  }) : null;
+  const savedPreview = savedMessage?.ok ? savedMessage.text : '';
+  const summaryRows = buildShippingSummary(derivedShipping.items, shippingGroups, shippingReview, shippingState);
+  const steps = buildSteps({
+    hasAnalysis: analysis !== null, draftCount: drafts.length, itemCount: activeItems.length, selectedCount: selected.length,
+    budgetPending: pending.budgetItemIds.length, shippingPending: pending.shippingKeys.length, canCopy: savedPreview !== '',
+  });
+  const draftDuplicates = new Set(findPotentialDuplicates(items, chosen).map(match => match.incomingItemId));
+  const manualCandidate = manualName.trim() ? {
+    id: '', shop: newShop, productName: manualName.trim(), seller: null, productId: null,
+    option: null, budgetId: null, budgetName: null, parentItemId: null,
+  } : null;
+  const manualDuplicate = manualCandidate !== null && findPotentialDuplicates(items, [manualCandidate]).length > 0;
+
+  function resolveBudget(choice: BudgetChoice): BudgetRef {
+    const name = choice.name.trim();
+    const known = recentBudgets.find(budget => budget.name === name);
+    return { id: choice.id ?? known?.id ?? `budget:${name}`, name };
+  }
+
+  function rememberBudgets(budgets: readonly BudgetRef[]) {
+    setRecentBudgets(previous => {
+      const merged = new Map([...budgets, ...previous].map(budget => [budget.id, budget]));
+      return [...merged.values()].slice(0, 12);
+    });
+  }
+
+  function applyBudget(itemIds: readonly string[], choice: BudgetChoice) {
+    const budget = resolveBudget(choice);
+    const result = assignBudget(items, itemIds, budget);
+    if (!result.ok) { setNotice(result.message); return result; }
+    setItems(result.items);
+    rememberBudgets([budget]);
+    setNotice('예산을 지정했습니다.');
+    return { ok: true } as const;
+  }
+
+  function applyDraftBudget(itemIds: readonly string[], choice: BudgetChoice) {
+    const budget = resolveBudget(choice);
+    const result = assignBudget(drafts, itemIds, budget);
+    if (!result.ok) return result;
+    setDrafts(result.items);
+    rememberBudgets([budget]);
+    return { ok: true } as const;
+  }
+
+  function applySplit(itemId: string, allocations: readonly SplitAllocation[]): SplitResult {
+    const resolved = allocations.map(allocation => ({ ...allocation, budget: resolveBudget(allocation.budget) }));
+    const result = splitItemByBudget(items, itemId, resolved);
+    if (!result.ok) return result;
+    setItems(result.items);
+    rememberBudgets(resolved.map(allocation => allocation.budget));
+    setNotice('수량을 예산별로 나눴습니다.');
+    return { ok: true };
+  }
+
+  function clearSplit(parentItemId: string) {
+    const result = clearBudgetSplit(items, parentItemId);
+    if (!result.ok) { setNotice(result.message); return; }
+    setItems(result.items);
+    setNotice('수량 분할을 해제했습니다.');
+  }
+
+  function analyze() {
+    if (!raw.trim()) { setInputError('장바구니 내용을 먼저 붙여넣어 주세요.'); return; }
+    if (drafts.length && !window.confirm('현재 분석 결과를 새로 분석한 내용으로 바꿀까요?')) return;
+    setInputError('');
+    setInputChanged(false);
+    const result = analyzeCart(raw, { importBatchId: crypto.randomUUID(), importedAt: new Date().toISOString() }, manualShop || undefined);
+    setAnalysis(result); setDrafts(result.parsed?.items ?? []); setNotice('');
+    // 재분석이 필요한 경우를 위해 입력란에는 남기며, 브라우저 저장소와 서버에는 저장하지 않는다.
+  }
+  function addDrafts() {
+    if (!chosen.length) { setNotice('추가할 상품을 선택하고 상품명을 확인해 주세요.'); return; }
+    const groupIds = new Set(chosen.map(item => item.shippingGroupId));
+    const importedGroups = (analysis?.parsed?.shippingGroups ?? []).filter(group => groupIds.has(group.id));
+    setShippingGroups(previous => [...previous, ...importedGroups]);
+    setItems(previous => [...previous, ...chosen]); setDrafts([]); setAnalysis(null); setInputChanged(false);
+    listHeading.current?.focus();
+    setNotice(`${chosen.length}개 품목을 구매 목록에 추가했습니다.`);
+  }
+  function addManual() {
+    const name = manualName.trim();
+    if (!name) { setNotice('직접 등록할 상품명을 입력해 주세요.'); return; }
+    setItems(previous => [...previous, createManualItem(newShop, name)]); setManualName(''); setNotice('직접 입력한 품목을 추가했습니다.');
+  }
+  function confirmDelivery(groupId: string, fee: number, budgetId: string | null) {
+    const result = confirmShippingFee(shippingGroups, shippingItems, shippingConfirmations, {
+      groupId, fee, budgetId, confirmedAt: new Date().toISOString(),
+    });
+    if (!result.ok) return result;
+    setShippingConfirmations(result.confirmations);
+    return { ok: true } as const;
+  }
+
+  function createShippingGroup(itemIds: readonly string[]) {
+    const result = createManualShippingGroup(shippingGroups, items, { key: crypto.randomUUID(), itemIds });
+    if (!result.ok) return { ok: false, message: result.message } as const;
+    setShippingGroups(result.groups);
+    setItems(result.items);
+    setNotice('배송비를 입력할 배송 그룹을 만들었습니다. 금액을 직접 입력해 확정해 주세요.');
+    return { ok: true, groupId: result.group.id } as const;
+  }
+
+  function removeShippingGroup(groupId: string) {
+    const result = removeManualShippingGroup(shippingGroups, items, shippingConfirmations, groupId);
+    if (!result.ok) { setNotice(result.message); return; }
+    setShippingGroups(result.groups);
+    setItems(result.items);
+    setShippingConfirmations(result.confirmations);
+    setNotice('직접 입력 배송 그룹을 해제했습니다.');
+  }
+
+  function saveDraft() {
+    if (draftLoad.status === 'unsupported-version') {
+      setDraftNotice('더 새로운 버전의 초안이 있어 덮어쓰지 않았습니다.');
+      return;
+    }
+    if (draftLoad.status === 'corrupt' && !draftReplaced.current) {
+      if (!window.confirm('기존 초안을 읽을 수 없습니다. 현재 목록으로 덮어쓸까요?')) return;
+    }
+    const result = draftStore.save({ items, purpose, recentBudgets, favoriteBudgets: favorites, requestNumber, requestDepartment, shippingGroups, shippingConfirmations });
+    if (result.status === 'saved') {
+      draftReplaced.current = true;
+      setDraftNotice('이 브라우저에 초안을 저장했습니다.');
+    } else if (result.status === 'invalid-draft') {
+      setDraftNotice('목록을 초안으로 저장할 수 없습니다. 품목 값을 확인해 주세요.');
+    } else if (result.status === 'storage-error') {
+      setDraftNotice(result.reason === 'quota' ? '브라우저 저장 공간이 부족합니다.' : '브라우저에 초안을 저장할 수 없습니다.');
+    }
+  }
+
+  async function copyPreview() {
+    try {
+      await navigator.clipboard.writeText(savedPreview);
+      setNotice('품의 메시지를 복사했습니다.');
+    } catch {
+      setNotice('미리보기에서 메시지를 직접 선택해 복사해 주세요.');
+    }
+  }
+  return <div className="shell">
+    <header className="topbar"><div className="brand"><span className="brand-mark">품</span><span>품의톡<small>구매 요청</small></span></div><span className="local-badge"><span /> 내 컴퓨터에서 작업 중</span></header>
+    <main className="layout">
+      <div className="page-intro"><div><p className="eyebrow">PURCHASE REQUEST</p><h1>구매할 물품을 모아보세요</h1><p>장바구니를 붙여넣거나 직접 입력해 구매 목록을 정리합니다.</p></div><div className="step-note"><span>1</span> 가져오기 <i /> <span>2</span> 확인하고 담기 <i /> <span>3</span> 목록 정리</div></div>
+      <div className="columns with-steps"><StepRail steps={steps} /><div className="primary-column">
+        <section className="panel import-panel"><div className="panel-title"><div><div className="section-kicker">가져오기</div><h2>장바구니 붙여넣기</h2><p>쇼핑몰의 장바구니 내용을 복사해 아래에 붙여넣어 주세요.</p></div><div className="section-icon" aria-hidden="true">▤</div></div>
+          <label className="sr-only" htmlFor="cart-input">장바구니 내용</label><textarea id="cart-input" value={raw} aria-invalid={!!inputError} aria-describedby={inputError ? "cart-error" : undefined} onChange={e => { setRaw(e.target.value); setInputError(''); if (analysis) setInputChanged(true); }} placeholder={'쇼핑몰 장바구니에서 복사한 내용을\n여기에 붙여넣어 주세요.'} />
+          {inputError && <p className="alert" id="cart-error" role="alert">{inputError}</p>}
+          <div className="privacy-note">입력한 내용은 현재 화면에서만 사용하며 저장하거나 전송하지 않습니다.</div>
+          <div className="import-actions"><label className="select-label">쇼핑몰 <select value={manualShop} onChange={e => { setManualShop(e.target.value as Shop | ''); if (analysis) setInputChanged(true); }}><option value="">자동 판별</option><ShopOptions /></select></label><button className="primary" type="button" onClick={analyze}>내용 분석하기</button></div>
+        </section>
+        {analysis && <section className="panel results" id="analysis-results"><div className="section-heading"><div><div className="section-kicker">분석 결과</div><h2 ref={resultHeading} tabIndex={-1}>가져올 품목 확인</h2></div><a className="preview-link" href="#final-message">완성된 메시지 보기</a></div>
+          {inputChanged && <p className="alert" role="status">입력이 바뀌었습니다. 아래는 이전 분석 결과입니다.</p>}
+          {analysis.detection.status === 'mixed' ? <div className="alert">여러 쇼핑몰이 섞여 있습니다. 쇼핑몰별로 나누어 다시 붙여넣어 주세요.</div> : analysis.detection.status === 'unsupported' ? <div className="alert">지원하지 않는 쇼핑몰입니다.</div> : !analysis.parsed ? <div className="alert">쇼핑몰을 확실히 판별하지 못했습니다. 쇼핑몰을 직접 선택해 다시 분석해 주세요.</div> : <><p className="result-note">{shopNames[analysis.shop!]} · 내용과 금액을 확인한 후 목록에 담아 주세요.</p><PurchaseStatusSummary items={drafts} />{analysis.parsed.warnings.map((w, i) => <div className="alert" key={i}>{w.message}</div>)}
+            {drafts.length > 0 && <section aria-label="담기 전 예산 지정">
+              <h3>담기 전 예산 지정</h3>
+              <p>{chosen.length ? '선택한 품목에 예산을 지정하면 구매 목록에 담을 때 함께 옮겨집니다.' : '예산을 지정할 품목을 선택하고 상품명을 확인해 주세요.'}</p>
+              <BudgetBulkBar key={drafts[0].importBatchId} items={chosen} recentBudgets={recentBudgets} favoriteBudgets={favorites} onAssignBudget={applyDraftBudget} />
+            </section>}
+            <div className="cards">{drafts.map(item => <ItemCard key={item.id} item={item} onChange={next => setDrafts(prev => prev.map(i => i.id === next.id ? next : i))} onRemove={() => setDrafts(prev => prev.filter(i => i.id !== item.id))} />)}</div>
+            {draftDuplicates.size > 0 && <div className="alert" role="status">목록에 비슷한 품목이 있습니다. {chosen.filter(item => draftDuplicates.has(item.id)).map(item => item.productName).join(', ')}</div>}
+            <button className="primary add-button" type="button" onClick={addDrafts}>{draftDuplicates.size ? '중복 후보 포함해 담기' : '선택한 품목 담기'}</button></>}
+        </section>}
+        <section className="panel list-panel" id="purchase-items"><div className="section-heading"><div><div className="section-kicker">구매 목록</div><h2 ref={listHeading} tabIndex={-1}>담아둔 품목 <span className="title-count">{activeItems.length}</span></h2><p>수량과 단가를 직접 확인하고 필요한 품목을 선택하세요.</p></div></div>
+          <div className="filters"><label className="search"><span aria-hidden="true">⌕</span><input aria-label="품목 검색" value={query} onChange={e => setQuery(e.target.value)} placeholder="상품명, 판매처, 옵션 검색" /></label><select aria-label="쇼핑몰 필터" value={shopFilter} onChange={e => setShopFilter(e.target.value as Shop | 'all')}><option value="all">전체 쇼핑몰</option><ShopOptions /></select><select aria-label="선택 상태 필터" value={selection} onChange={e => setSelection(e.target.value as typeof selection)}><option value="all">전체 상태</option><option value="selected">선택됨</option><option value="unselected">선택 안 됨</option></select></div>
+          <InputProgress budgetCount={pending.budgetItemIds.length} shippingCount={pending.shippingKeys.length} />
+          <ShippingSummary rows={summaryRows} />
+          <BudgetBulkBar items={visible} recentBudgets={recentBudgets} favoriteBudgets={favorites} onAssignBudget={applyBudget} />
+          {visible.length ? <div className="cards">{visible.map(item => <ItemCard key={item.id} item={item} onChange={next => setItems(prev => prev.map(i => i.id === next.id ? next : i))} onRemove={() => setItems(prev => prev.filter(i => i.id !== item.id))}>
+            <InlineBudget item={item} recentBudgets={recentBudgets} favoriteBudgets={favorites} onAssignBudget={applyBudget} onSplitItem={applySplit} onClearSplit={clearSplit} />
+            <InlineShipping item={item} items={derivedShipping.items} groups={applicableGroups} rawGroups={shippingGroups} review={shippingReview} state={shippingState} onCreate={createShippingGroup} onRemove={removeShippingGroup} onConfirm={confirmDelivery} onClear={groupId => setShippingConfirmations(previous => clearShippingConfirmation(previous, groupId))} />
+          </ItemCard>)}</div> : <div className="empty"><div className="empty-icon">▧</div><strong>{items.length ? '조건에 맞는 품목이 없습니다' : '아직 담긴 품목이 없어요'}</strong><p>{items.length ? '검색어나 필터를 바꿔 보세요.' : '장바구니를 분석하거나 직접 품목을 등록해 보세요.'}</p></div>}
+        </section>
+        {activeItems.length > 0 && <details className="panel advanced-setup">
+          <summary>품목별 예산·배송비 상세 정리 (모아서 보기)</summary>
+          <BudgetControls hideBulk items={activeItems} recentBudgets={recentBudgets} favoriteBudgets={favorites} onAssignBudget={applyBudget} onSplitItem={applySplit} onClearSplit={clearSplit} />
+          {recentBudgets.length > 0 && <section className="panel"><h2>예산 즐겨찾기</h2>{recentBudgets.map(budget => <label key={budget.id}><input type="checkbox" checked={favorites.some(item => item.id === budget.id)} onChange={event => { const checked = event.target.checked; setFavorites(previous => checked ? [...previous, budget] : previous.filter(item => item.id !== budget.id)); }} />{budget.name}</label>)}</section>}
+          {activeGroupIds.size > 0 && <div className="panel">
+            {shippingReview.groups.some(group => group.status === 'stale') && <p className="alert" role="status">품목 선택, 수량 또는 예산이 바뀐 배송 그룹의 금액을 다시 확인해 주세요.</p>}
+            <ShippingControls groups={applicableGroups.filter(group => activeGroupIds.has(group.id))} items={shippingItems} onConfirm={confirmDelivery} onClear={groupId => setShippingConfirmations(previous => clearShippingConfirmation(previous, groupId))} />
+          </div>}
+        </details>}
+      </div><aside className="side-column"><section className="panel request-info" id="request-info">
+          <h2>요청 정보</h2>
+          {messageItems.length > 0 && <PurchaseStatusSummary items={messageItems} />}
+          <label className="field">구매 목적<input value={purpose} onChange={e => setPurpose(e.target.value)} placeholder="예: 수업 준비물 구입" /></label>
+          <RequestDepartmentField value={requestDepartment} onChange={setRequestDepartment} />
+          {requestDepartment === null && <p>메시지에 요청 부서가 포함되지 않습니다.</p>}
+          <p>품의 메시지는 맨 아래 '완성된 품의 메시지'에서 한 번에 확인합니다.</p>
+        </section><section className="panel summary"><div className="section-kicker">현재 목록</div><h2>구매 현황</h2><div className="summary-row"><span>담긴 품목</span><strong>{activeItems.length}개</strong></div><div className="summary-row"><span>선택한 품목</span><strong>{selected.length}개</strong></div><div className="summary-total"><span>선택 품목 계산 금액</span><strong>{won(knownTotal)}</strong><small>{unknownCount ? `금액 미확인 ${unknownCount}개 제외` : '배송비 제외 · 확인 전 금액'}</small></div><div className="summary-help">배송비와 최종 금액은 주문 전 직접 확인해 주세요.</div></section>
+        <section className="panel manual"><div className="section-kicker">직접 추가</div><h2>품목 직접 등록</h2><p>장바구니에 없는 물품도 추가할 수 있어요.</p><label className="field">쇼핑몰<select value={newShop} onChange={e => setNewShop(e.target.value as Shop)}><ShopOptions /></select></label><label className="field">상품명<input value={manualName} onChange={e => setManualName(e.target.value)} placeholder="상품명을 입력하세요" onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) addManual(); }} /></label>{manualDuplicate && <div className="alert" role="status">목록에 비슷한 품목이 있습니다.</div>}<button type="button" className="secondary" onClick={addManual}>{manualDuplicate ? '중복 후보 포함해 추가' : '+ 품목 추가'}</button></section>
+        <section className="panel"><h2>구매 요청 초안</h2><p>목록과 예산을 이 브라우저에 저장합니다. 붙여넣은 원문과 담기 전 품목은 저장하지 않습니다.</p><button type="button" className="secondary" onClick={saveDraft}>초안 저장</button><p role="status">{draftNotice}</p></section>
+      </aside></div>
+      <section className="panel final-message" id="final-message" aria-labelledby="final-message-title">
+        <div className="section-kicker">마지막 단계</div>
+        <h2 id="final-message-title">완성된 품의 메시지</h2>
+        <p>{pending.total > 0 ? `입력 필요 ${pending.total}건이 남아 있습니다. 메시지에는 아직 입력하지 않은 항목이 미지정·확인 전으로 표시됩니다.` : '입력이 모두 끝났습니다. 아래 메시지를 복사해 사용하세요.'}</p>
+        {savedMessage && !savedMessage.ok && <p className="alert" role="alert">{savedMessage.message}</p>}
+        <label className="sr-only" htmlFor="message-text">완성된 품의 메시지</label>
+        <textarea id="message-text" readOnly value={savedPreview} placeholder="구매 목록에 품목을 담고 선택하면 완성된 메시지가 여기에 표시됩니다." />
+        <button type="button" className="primary" disabled={!savedPreview} onClick={copyPreview}>품의 메시지 복사</button>
+      </section>
+      <div className="notice" role="status" aria-live="polite">{notice}</div>
+    </main>
+  </div>;
+}

@@ -1,0 +1,40 @@
+.purchase-status-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: .5rem;
+  margin: .5rem 0;
+}
+
+.purchase-status-summary > div {
+  padding: .65rem .75rem;
+  border-radius: .5rem;
+  background: #edf2f7;
+  color: #27364a;
+}
+
+.purchase-status-summary dd {
+  margin: .15rem 0 0;
+  font-weight: 700;
+}
+
+.purchase-item-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  margin: .5rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.purchase-item-status > li {
+  padding: .25rem .55rem;
+  border-radius: .4rem;
+  background: #e8f5ed;
+  color: #24513a;
+}
+
+.purchase-status-summary > [data-attention='true'],
+.purchase-item-status > [data-attention='true'] {
+  background: #fff1d5;
+  color: #693e10;
+}
