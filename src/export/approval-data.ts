@@ -1,4 +1,5 @@
 // 내보내기 전 검토(evaluateExportSelection) 결과로 품의 내보내기 표를 만든다. XLSX·TSV 직렬화는 다른 모듈이 맡는다.
+import { requestDepartmentLabel } from '../domain/purchase/request-department.ts';
 import type { ExportReview, ReviewableVersion, WarningCode } from '../domain/approval/review.ts';
 import type { MessageAmount, MessageShippingGroup } from '../messenger/index.ts';
 
@@ -8,7 +9,7 @@ export type ApprovalExportWorkbook = { sheets: readonly ApprovalExportSheet[] };
 
 export const APPROVAL_SHEET_NAMES = ['품의 품목', '합계', '검토 경고'] as const;
 export const ITEM_SHEET_HEADER = [
-  '번호', '요청번호', '요청자', '수신 시각', '예산', '목적', '쇼핑몰', '업체', '상품', '옵션',
+  '번호', '요청번호', '요청자', '요청 부서', '수신 시각', '예산', '목적', '쇼핑몰', '업체', '상품', '옵션',
   '단위', '수량', '단가', '상품금액', '금액 상태', '배송', '배송비', 'URL', '비고',
 ] as const;
 const SUMMARY_HEADER = ['항목', '금액', '건수'];
@@ -87,7 +88,8 @@ export function buildApprovalExportWorkbook(
     const requester = options.requesters?.[versionId]?.trim() || UNKNOWN;
     const receivedText = receiveTimeText(version.receivedAt, lines[0].receiveTimeKnown);
     const purpose = version.message?.purpose ?? null;
-    const common = (budget: string | null) => [version.requestId, requester, receivedText, budget, purpose];
+    const department = version.requestDepartmentNeedsReview ? '확인 필요' : requestDepartmentLabel(version.message?.requestDepartment);
+    const common = (budget: string | null) => [version.requestId, requester, department, receivedText, budget, purpose];
     for (const { item, budgetName, budgetId } of lines) {
       number++;
       itemRows.push([

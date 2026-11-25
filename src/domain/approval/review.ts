@@ -11,6 +11,7 @@ export type ReviewableVersion = {
   receivedAt: string | null;
   /** 검토 대상이면서 같은 요청번호가 이미 있는 경우처럼, status와 별개로 재전송 확인이 필요한지. */
   isResend?: boolean;
+  requestDepartmentNeedsReview?: true;
 };
 
 export type ExportSelection = { versionId: string; itemNumbers: readonly number[] };
@@ -77,6 +78,8 @@ export function toReviewableVersion(
     message: classified.parse.status === 'not-purchase' ? null : classified.parse.message,
     receivedAt,
     isResend: classified.warnings.some((warning) => warning.code === 'resend'),
+    ...(classified.parse.status === 'review' && classified.parse.reasons.some((reason) => reason.code === 'unsupported-department')
+      ? { requestDepartmentNeedsReview: true } : {}),
   };
 }
 

@@ -1,7 +1,9 @@
 // 모든 입력은 합성 데이터이다.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { evaluateExportSelection } from '../../src/domain/approval/review.ts';
+import { classifyReceivedMessages } from '../../src/domain/approval/index.ts';
+import { checksum, formatEndLine } from '../../src/messenger/format.ts';
+import { evaluateExportSelection, toReviewableVersion } from '../../src/domain/approval/review.ts';
 import { APPROVAL_SHEET_NAMES, ITEM_SHEET_HEADER, buildApprovalExportWorkbook } from '../../src/export/approval-data.ts';
 import { buildPurchaseMessage } from '../../src/messenger/index.ts';
 
@@ -51,7 +53,7 @@ test('the workbook has fixed sheets and the item header from the approval format
   assert.deepEqual(result.workbook.sheets.map((s) => s.name), APPROVAL_SHEET_NAMES);
   assert.deepEqual(APPROVAL_SHEET_NAMES, ['품의 품목', '합계', '검토 경고']);
   assert.deepEqual(sheet(result.workbook, '품의 품목').rows[0], ITEM_SHEET_HEADER);
-  assert.deepEqual(ITEM_SHEET_HEADER, ['번호', '요청번호', '요청자', '수신 시각', '예산', '목적', '쇼핑몰', '업체', '상품', '옵션',
+  assert.deepEqual(ITEM_SHEET_HEADER, ['번호', '요청번호', '요청자', '요청 부서', '수신 시각', '예산', '목적', '쇼핑몰', '업체', '상품', '옵션',
     '단위', '수량', '단가', '상품금액', '금액 상태', '배송', '배송비', 'URL', '비고']);
   for (const s of result.workbook.sheets) {
     for (const row of s.rows) for (const cell of row) assert.ok(cell === null || typeof cell === 'string' || Number.isSafeInteger(cell), `${s.name}: ${cell}`);
@@ -126,4 +128,35 @@ test('inputs are not mutated', () => {
   const snapshot = JSON.stringify([review, VERSIONS, options]);
   buildApprovalExportWorkbook(review, VERSIONS, options);
   assert.equal(JSON.stringify([review, VERSIONS, options]), snapshot);
+});
+
+test('요청 부서 열에 공통 부서명만 내보내고 목록 외 값은 포함하지 않는다', () => {
+  const versions = [
+    { ...V1, message: { ...V1.message, requestDepartment: 'grade-2' } },
+    { ...V2, message: { ...V2.message, requestDepartment: '가짜개인이름' } },
+  ];
+  const result = buildApprovalExportWorkbook(evaluateExportSelection(versions, SELECTIONS), versions);
+  assert.equal(result.ok, true);
+  const rows = sheet(result.workbook, '품의 품목').rows.slice(1);
+  assert.deepEqual(rows.filter(row => row[column('번호')] !== null).map(row => row[column('요청 부서')]), ['2학년', '2학년', '2학년', '확인 필요']);
+  assert.doesNotMatch(JSON.stringify(result.workbook), /가짜개인이름/);
+});
+
+test('수신한 V1의 목록 밖 부서값은 원문을 내보내지 않고 확인 필요로 표시한다', () => {
+  const built = buildPurchaseMessage({
+    purpose: '합성 목적', requestId: 'REQ-DEPT-INVALID', requestDepartment: 'grade-2',
+    items: [item('privacy', { shippingGroupId: null })], shippingGroups: [],
+  });
+  assert.equal(built.ok, true);
+  const lines = built.text.split('\n').slice(0, -1).map(line => line.startsWith('요청 부서:') ? '요청 부서: 가짜개인이름' : line);
+  const raw = [...lines, formatEndLine(1, checksum(lines))].join('\n');
+  const [classified] = classifyReceivedMessages([{ sourceId: 'synthetic', messageKey: '1', title: '(품의) 합성 목적', body: raw }], [], { titleFallback: 'none' });
+  assert.equal(classified.status, 'review');
+  const version = toReviewableVersion(classified, 'invalid-department', null);
+  const selections = [{ versionId: version.versionId, itemNumbers: [1] }];
+  const review = evaluateExportSelection([version], selections, [{ versionId: version.versionId, reviewConfirmed: true }]);
+  const result = buildApprovalExportWorkbook(review, [version]);
+  assert.equal(result.ok, true);
+  assert.equal(sheet(result.workbook, '품의 품목').rows[1][column('요청 부서')], '확인 필요');
+  assert.doesNotMatch(JSON.stringify(result.workbook), /가짜개인이름/);
 });
