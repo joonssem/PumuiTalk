@@ -42,6 +42,7 @@ export function AnalysisReview({ drafts, warnings }: Props) {
       <p><strong>확인할 품목 {flagged.length}개</strong>{selection > 0 && ` · 선택 확인 ${selection}개`}</p>
       <ul className="review-items">{flagged.map(item => <li key={item.id}>
         <a href={`#${reviewAnchor(item.id)}`} onClick={event => jump(event, reviewAnchor(item.id))}>{item.productName || '상품명 없음'}</a>
+        {item.option && <span>옵션 {item.option}</span>}
         <span>{item.selected ? '담을 품목' : '담지 않음'} · {reviewLabels(item.warnings).join(', ')}</span>
       </li>)}</ul>
     </>}

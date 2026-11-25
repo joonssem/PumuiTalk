@@ -51,7 +51,7 @@ test('구매 목록 카드는 상단에 남은 항목 배지를 두고 상태를
     assert.match(todo, /<article[^>]*data-state="todo"/);
     assert.match(todo, /남은 항목 3개/);
     for (const label of ['▲ 예산 입력 필요', '▲ 금액 확인 전', '▲ 배송비 확인 전']) assert.match(todo, new RegExp(label));
-    assert.ok(todo.indexOf('남은 항목') < todo.indexOf('상품명'), '배지는 입력 칸보다 위에 있다');
+    assert.ok(todo.indexOf('남은 항목') < todo.indexOf('<input'), '배지는 입력 칸보다 위에 있다');
     assert.doesNotMatch(todo, /role="alert"|purchase-item-status/);
 
     const finished = html({ item: item(done), todo: { state: 'done', todos: [], deferred: true } });

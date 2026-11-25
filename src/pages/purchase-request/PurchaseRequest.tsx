@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { assignBudget, clearBudgetSplit, countableItems, splitItemByBudget } from '../../domain/budget/index.ts';
 import type { BudgetRef } from '../../domain/budget/index.ts';
 import { BudgetBulkBar, BudgetControls } from './budget/BudgetControls.tsx';
@@ -15,7 +15,12 @@ import { requestNewDraft } from './new-request.ts';
 import { ShippingControls } from './shipping/ShippingControls.tsx';
 import { buildShippingCards } from './shipping/shipping-cards.ts';
 import { UsageGuide } from './guide/UsageGuide.tsx';
-import { InlineBudget, InputProgress, ItemShipping, SendCheck, StepRail } from './inline/InlineSetup.tsx';
+import { InlineBudget, InputProgress, ItemShipping, NextCheckBar, SendCheck, StepRail } from './inline/InlineSetup.tsx';
+import { addButtonLabel, addNotice, partitionItems, planAdd, totalNote } from './list-state.ts';
+import { draftFingerprint, hasUnsavedChanges, watchLeave } from './unsaved.ts';
+import { SetAsideList } from './list/SetAsideList.tsx';
+import { ImportNotes } from './list/ImportNotes.tsx';
+import type { ImportNote } from './list/ImportNotes.tsx';
 import { buildSteps, countPending } from './inline/inline-state.ts';
 import { buildPurchaseMessage, REQUEST_ID_PATTERN } from '../../messenger/index.ts';
 import { createPurchaseDraftStore, createRequestNumber } from '../../storage/purchase-draft.ts';
@@ -32,7 +37,9 @@ import './highlight.css';
 
 const draftStore = createPurchaseDraftStore(() => window.localStorage);
 
-type Analysis = { detection: Detection; parsed: ParseResult | null; shop: Shop | null };
+type Analysis = { detection: Detection; parsed: ParseResult | null; shop: Shop | null; raw: string };
+/** 상품명이나 금액을 입력해야 하는 선택 품목. 구매 목록 카드의 수정 칸을 펼친다. */
+const needsInput = (item: PurchaseItem) => item.selected && (!item.productName.trim() || item.calculatedAmount === null);
 const won = (value: number | null) => value === null ? '확인 필요' : `${value.toLocaleString('ko-KR')}원`;
 const asNumber = (value: string, min: number) => {
   if (!/^\d+$/.test(value)) return null;
@@ -62,7 +69,24 @@ export function ItemCard({ item, onChange, onRemove, children, todo, review = fa
   const update = (changes: Partial<PurchaseItem>) => onChange(editItem(item, changes));
   const flagged = review && item.warnings.length > 0;
   const warnings = item.warnings.length > 0 && <ul className="item-warnings">{item.warnings.map((w, index) => <li key={index}>{w.message}</li>)}</ul>;
-  return <article className={`item-card ${!item.selected ? 'unselected' : ''}`} data-state={todo ? todo.state : flagged ? 'review' : undefined}
+  // 구매 목록 카드는 요약으로 보이고 수정 칸을 접는다. 담기 전 카드는 펼쳐 둔다.
+  const compact = todo !== undefined;
+  const needs = compact && needsInput(item);
+  const [opened, setOpened] = useState(needs);
+  // 입력이 필요해 펼친 칸은 값을 채우는 동안에도 닫히지 않게 연 상태로 남긴다.
+  useEffect(() => { if (needs) setOpened(true); }, [needs]);
+  const editing = !compact || opened || needs;
+  const detailsId = useId();
+  const name = item.productName || '상품명 없는 품목';
+  const fields = <div className="fields">
+    <label className="field wide">상품명<input readOnly={isSplit} value={item.productName} onChange={e => update({ productName: e.target.value })} /></label>
+    <label className="field">옵션<input readOnly={isSplit} value={item.option ?? ''} placeholder="옵션 없음" onChange={e => update({ option: e.target.value || null })} /></label>
+    <label className="field">수량<input type="number" min="1" step="1" readOnly={isSplit} value={item.quantity ?? ''} onChange={e => update({ quantity: asNumber(e.target.value, 1) })} /></label>
+    <label className="field">단가 <span className="sub-label">원</span><input type="number" min="0" step="1" readOnly={isSplit} value={item.discountedUnitPrice ?? ''} data-need-focus={item.selected && !isSplit && item.calculatedAmount === null ? 'amount' : undefined} onChange={e => update({ discountedUnitPrice: asNumber(e.target.value, 0) })} /></label>
+    <label className="field">판매처<input readOnly={isSplit} value={item.seller ?? ''} placeholder="미확인" onChange={e => update({ seller: e.target.value || null })} /></label>
+  </div>;
+  const foot = <div className="item-foot">{item.budgetName && <span>예산 <strong>{item.budgetName}</strong></span>}<span>계산 금액 <strong>{won(item.calculatedAmount)}</strong></span><span>표시 금액 {won(item.displayedPayableAmount)}</span><span>장바구니 배송비 표시 {won(item.displayedShippingFee)}</span></div>;
+  return <article className={`item-card ${compact ? 'compact ' : ''}${!item.selected ? 'unselected' : ''}`} data-state={todo ? todo.state : flagged ? 'review' : undefined}
     id={flagged ? reviewAnchor(item.id) : undefined} tabIndex={flagged ? -1 : undefined}>
     {todo && <TodoFlags todo={todo} />}
     {flagged && <div className="card-flags">
@@ -72,18 +96,21 @@ export function ItemCard({ item, onChange, onRemove, children, todo, review = fa
     </div>}
     <div className="item-top"><label className="check"><input type="checkbox" checked={item.selected} onChange={e => update({ selected: e.target.checked })} /><span className="sr-only">{item.productName} 선택</span></label>
       <div className="item-heading"><span className="shop-tag">{shopNames[item.shop]}</span><span className="muted">{item.seller || '판매처 미확인'}</span></div>
+      {compact && !needs && <button type="button" className="item-edit" aria-expanded={editing} aria-controls={detailsId} aria-label={`${name} ${editing ? '수정 닫기' : '상품 수정'}`} onClick={() => setOpened(!editing)}>{editing ? '수정 닫기' : '상품 수정'}</button>}
       {!isSplit && <button type="button" className="text-button danger" onClick={onRemove}>삭제</button>}</div>
-    <div className="fields">
-      <label className="field wide">상품명<input readOnly={isSplit} value={item.productName} onChange={e => update({ productName: e.target.value })} /></label>
-      <label className="field">옵션<input readOnly={isSplit} value={item.option ?? ''} placeholder="옵션 없음" onChange={e => update({ option: e.target.value || null })} /></label>
-      <label className="field">수량<input type="number" min="1" step="1" readOnly={isSplit} value={item.quantity ?? ''} onChange={e => update({ quantity: asNumber(e.target.value, 1) })} /></label>
-      <label className="field">단가 <span className="sub-label">원</span><input type="number" min="0" step="1" readOnly={isSplit} value={item.discountedUnitPrice ?? ''} data-need-focus={item.selected && !isSplit && item.calculatedAmount === null ? 'amount' : undefined} onChange={e => update({ discountedUnitPrice: asNumber(e.target.value, 0) })} /></label>
-      <label className="field">판매처<input readOnly={isSplit} value={item.seller ?? ''} placeholder="미확인" onChange={e => update({ seller: e.target.value || null })} /></label>
-    </div>
+    {compact ? <>
+      <div className="item-summary"><strong className="item-name">{item.productName || '상품명 없음'}</strong>
+        {item.option && <span>옵션 {item.option}</span>}
+        <span>수량 {item.quantity === null ? '미확인' : `${item.quantity}${item.unit ?? '개'}`}</span>
+        <span>단가 {won(item.discountedUnitPrice)}</span>
+        <span>상품금액 <strong>{won(item.calculatedAmount)}</strong></span></div>
+      {needs && <p className="item-edit-note">▲ 입력이 필요해 수정 칸을 펼쳤어요.</p>}
+      <div id={detailsId} className={editing ? 'item-details' : undefined}>{editing && <>{fields}{foot}</>}</div>
+    </> : fields}
     <AmountCheck item={item} onChange={onChange} highlight={!review} />
     {!todo && <PurchaseItemStatus item={item} />}
     {children}
-    <div className="item-foot">{item.budgetName && <span>예산 <strong>{item.budgetName}</strong></span>}<span>계산 금액 <strong>{won(item.calculatedAmount)}</strong></span><span>표시 금액 {won(item.displayedPayableAmount)}</span><span>장바구니 배송비 표시 {won(item.displayedShippingFee)}</span></div>
+    {!compact && foot}
     {!flagged && warnings}
   </article>;
 }
@@ -126,11 +153,20 @@ export function PurchaseRequest() {
   const [purpose, setPurpose] = useState(restored?.purpose ?? '');
   const [recentBudgets, setRecentBudgets] = useState<BudgetRef[]>(() => (restored?.recentBudgets ?? []).map(budget => ({ ...budget, id: budget.id ?? `budget:${budget.name}` })));
   const [favorites, setFavorites] = useState<BudgetRef[]>(() => (restored?.favoriteBudgets ?? []).map(budget => ({ ...budget, id: budget.id ?? `budget:${budget.name}` })));
+  // 담을 때 뺀 품목. 저장한 초안을 열면 선택하지 않은 품목을 빼 둔 상품으로 본다.
+  const [asideIds, setAsideIds] = useState<ReadonlySet<string>>(() => new Set((restored?.items ?? []).filter(item => !item.selected).map(item => item.id)));
+  const [importNotes, setImportNotes] = useState<ImportNote[]>([]);
   const activeItems = useMemo(() => countableItems(items), [items]);
-  const visible = useMemo(() => filterItems(activeItems, query, shopFilter, selection), [activeItems, query, shopFilter, selection]);
+  const { listed, aside } = useMemo(() => partitionItems(activeItems, asideIds), [activeItems, asideIds]);
+  const visible = useMemo(() => filterItems(listed, query, shopFilter, selection), [listed, query, shopFilter, selection]);
   const selected = activeItems.filter(item => item.selected);
   const knownTotal = selected.reduce((sum, item) => sum + (item.calculatedAmount ?? 0), 0);
-  const unknownCount = selected.filter(item => item.calculatedAmount === null).length;
+  const purposeMissing = purpose.trim() === '';
+  const currentDraft = { items, purpose, recentBudgets, favoriteBudgets: favorites, requestNumber, requestDepartment, shippingGroups, shippingConfirmations, shippingDeferrals };
+  // 마지막으로 저장했거나 불러온 내용. 이것과 다를 때만 나가기 전에 확인한다.
+  const [savedPrint, setSavedPrint] = useState<string | null>(() => restored ? draftFingerprint(currentDraft) : null);
+  const unsaved = hasUnsavedChanges(currentDraft, savedPrint);
+  useEffect(() => watchLeave(window, unsaved), [unsaved]);
 
   const chosen = selectDraftItems(drafts);
   const shippingItems = activeItems.map(item => item.selected && !item.productName.trim() ? { ...item, selected: false } : item);
@@ -146,7 +182,7 @@ export function PurchaseRequest() {
   const steps = buildSteps({
     hasAnalysis: analysis !== null, draftCount: drafts.length, itemCount: activeItems.length, selectedCount: pending.itemCount,
     budgetPending: pending.budgetItemIds.length, amountPending: pending.amountItemIds.length,
-    shippingPending: pending.shippingKeys.length, shippingDeferred: pending.deferred, canCopy: savedPreview !== '',
+    shippingPending: pending.shippingKeys.length, shippingDeferred: pending.deferred, canCopy: savedPreview !== '', purposeMissing,
   });
   // 메시지가 바뀌면 이전 복사 결과를 지워 옛 메시지를 보내지 않게 한다.
   useEffect(() => {
@@ -160,6 +196,7 @@ export function PurchaseRequest() {
     option: null, budgetId: null, budgetName: null, parentItemId: null,
   } : null;
   const manualDuplicate = manualCandidate !== null && findPotentialDuplicates(items, [manualCandidate]).length > 0;
+  const addLabel = addButtonLabel(chosen.length, drafts.length - chosen.length, draftDuplicates.size > 0);
 
   function resolveBudget(choice: BudgetChoice): BudgetRef {
     const name = choice.name.trim();
@@ -216,17 +253,32 @@ export function PurchaseRequest() {
     setInputError('');
     setInputChanged(false);
     const result = analyzeCart(raw, { importBatchId: crypto.randomUUID(), importedAt: new Date().toISOString() }, manualShop || undefined);
-    setAnalysis(result); setDrafts(result.parsed?.items ?? []); setNotice('');
-    // 재분석이 필요한 경우를 위해 입력란에는 남기며, 브라우저 저장소와 서버에는 저장하지 않는다.
+    setAnalysis({ ...result, raw }); setDrafts(result.parsed?.items ?? []); setNotice('');
+    // 원문은 담기 전까지만 입력란에 두며, 브라우저 저장소와 서버에는 저장하지 않는다.
   }
   function addDrafts() {
-    if (!chosen.length) { setNotice('추가할 상품을 선택하고 상품명을 확인해 주세요.'); return; }
-    const groupIds = new Set(chosen.map(item => item.shippingGroupId));
-    const importedGroups = (analysis?.parsed?.shippingGroups ?? []).filter(group => groupIds.has(group.id));
-    setShippingGroups(previous => [...previous, ...importedGroups]);
-    setItems(previous => [...previous, ...chosen]); setDrafts([]); setAnalysis(null); setInputChanged(false);
+    if (!analysis || !chosen.length) { setNotice('추가할 상품을 선택하고 상품명을 확인해 주세요.'); return; }
+    const plan = planAdd(drafts, analysis.parsed?.shippingGroups ?? []);
+    setShippingGroups(previous => [...previous, ...plan.groups]);
+    setItems(previous => [...previous, ...plan.items]);
+    setAsideIds(previous => new Set([...previous, ...plan.excludedIds]));
+    const warnings = analysis.parsed?.warnings ?? [];
+    if (analysis.shop && warnings.length) {
+      const note = { key: drafts[0].importBatchId, shop: analysis.shop, warnings };
+      setImportNotes(previous => [...previous, note]);
+    }
+    // 담은 원문은 비워 다음 장바구니를 바로 붙여넣게 한다. 분석한 뒤 고친 입력은 아직 쓰지 않았으므로 남긴다.
+    if (raw === analysis.raw) { setRaw(''); setManualShop(''); }
+    setDrafts([]); setAnalysis(null); setInputChanged(false); setInputError('');
     listHeading.current?.focus();
-    setNotice(`${chosen.length}개 품목을 구매 목록에 추가했습니다.`);
+    setNotice(addNotice(plan.chosenCount, plan.excludedIds.length));
+  }
+  function restoreAside(item: PurchaseItem) {
+    setItems(previous => previous.map(entry => entry.id === item.id ? editItem(entry, { selected: true }) : entry));
+    setAsideIds(previous => new Set([...previous].filter(id => id !== item.id)));
+    setNotice(`‘${item.productName || '상품명 없는 품목'}’ 품목을 다시 담았어요. 예산과 금액을 확인해 주세요.`);
+    // 마지막 하나를 담으면 접힌 목록이 사라진다.
+    if (aside.length === 1) listHeading.current?.focus();
   }
   function addManual() {
     const name = manualName.trim();
@@ -292,9 +344,10 @@ export function PurchaseRequest() {
     if (draftLoad.status === 'corrupt' && !draftReplaced.current) {
       if (!window.confirm('기존 초안을 읽을 수 없습니다. 현재 목록으로 덮어쓸까요?')) return;
     }
-    const result = draftStore.save({ items, purpose, recentBudgets, favoriteBudgets: favorites, requestNumber, requestDepartment, shippingGroups, shippingConfirmations, shippingDeferrals });
+    const result = draftStore.save(currentDraft);
     if (result.status === 'saved') {
       draftReplaced.current = true;
+      setSavedPrint(draftFingerprint(currentDraft));
       setDraftNotice('이 브라우저에 초안을 저장했습니다.');
     } else if (result.status === 'invalid-draft') {
       setDraftNotice('목록을 초안으로 저장할 수 없습니다. 품목 값을 확인해 주세요.');
@@ -304,18 +357,15 @@ export function PurchaseRequest() {
   }
 
   function startNewRequest() {
-    const result = requestNewDraft(
-      { items, purpose, recentBudgets, favoriteBudgets: favorites, requestNumber, requestDepartment, shippingGroups, shippingConfirmations, shippingDeferrals },
-      draftStore, message => window.confirm(message),
-    );
+    const result = requestNewDraft(currentDraft, draftStore, message => window.confirm(message));
     if (!result) return;
     // 초안에 들어가는 값. 예산 목록과 요청 부서는 그대로 둔다.
     setRequestNumber(result.draft.requestNumber);
     setItems([]); setPurpose(''); setShippingGroups([]); setShippingConfirmations([]); setShippingDeferrals([]);
     // 화면에만 있는 값
     setRaw(''); setManualShop(''); setAnalysis(null); setDrafts([]); setInputChanged(false); setInputError('');
-    setManualName(''); setQuery(''); setShopFilter('all'); setSelection('all');
-    if (result.saved) draftReplaced.current = true;
+    setManualName(''); setQuery(''); setShopFilter('all'); setSelection('all'); setAsideIds(new Set()); setImportNotes([]);
+    if (result.saved) { draftReplaced.current = true; setSavedPrint(draftFingerprint(result.draft)); }
     setDraftNotice(result.notice);
     setNotice(result.notice);
     document.getElementById('cart-input')?.focus();
@@ -346,44 +396,49 @@ export function PurchaseRequest() {
         </section>
         {analysis && <section className="panel results" id="analysis-results"><div className="section-heading"><div><div className="section-kicker">분석 결과</div><h2 ref={resultHeading} tabIndex={-1}>가져올 품목 확인</h2></div><a className="preview-link" href="#final-message">완성된 메시지 보기</a></div>
           {inputChanged && <p className="alert" role="status">입력이 바뀌었습니다. 아래는 이전 분석 결과입니다.</p>}
-          {analysis.detection.status === 'mixed' ? <div className="alert">여러 쇼핑몰이 섞여 있습니다. 쇼핑몰별로 나누어 다시 붙여넣어 주세요.</div> : analysis.detection.status === 'unsupported' ? <div className="alert">지원하지 않는 쇼핑몰입니다.</div> : !analysis.parsed ? <div className="alert">쇼핑몰을 확실히 판별하지 못했습니다. 쇼핑몰을 직접 선택해 다시 분석해 주세요.</div> : <><p className="result-note">{shopNames[analysis.shop!]} · 내용과 금액을 확인한 후 목록에 담아 주세요.</p><AnalysisReview drafts={drafts} warnings={analysis.parsed.warnings} /><PurchaseStatusSummary items={drafts} />
+          {analysis.detection.status === 'mixed' ? <div className="alert">여러 쇼핑몰이 섞여 있습니다. 쇼핑몰별로 나누어 다시 붙여넣어 주세요.</div> : analysis.detection.status === 'unsupported' ? <div className="alert">지원하지 않는 쇼핑몰입니다.</div> : !analysis.parsed ? <div className="alert">쇼핑몰을 확실히 판별하지 못했습니다. 쇼핑몰을 직접 선택해 다시 분석해 주세요.</div> : <><p className="result-note">{shopNames[analysis.shop!]} · 내용과 금액을 확인한 후 목록에 담아 주세요.</p><AnalysisReview drafts={drafts} warnings={analysis.parsed.warnings} />
+            {draftDuplicates.size > 0 && <div className="alert" role="status">목록에 비슷한 품목이 있습니다. {chosen.filter(item => draftDuplicates.has(item.id)).map(item => item.productName).join(', ')}</div>}
+            <div className="add-row"><button className="primary add-button" type="button" onClick={addDrafts}>{addLabel}</button></div>
+            <PurchaseStatusSummary items={drafts} />
             {drafts.length > 0 && <section aria-label="담기 전 예산 지정">
               <h3>담기 전 예산 지정</h3>
               <p>{chosen.length ? '선택한 품목에 예산을 지정하면 구매 목록에 담을 때 함께 옮겨집니다.' : '예산을 지정할 품목을 선택하고 상품명을 확인해 주세요.'}</p>
               <BudgetBulkBar key={drafts[0].importBatchId} items={chosen} recentBudgets={recentBudgets} favoriteBudgets={favorites} onAssignBudget={applyDraftBudget} />
             </section>}
             <div className="cards">{drafts.map(item => <ItemCard key={item.id} review item={item} onChange={next => setDrafts(prev => prev.map(i => i.id === next.id ? next : i))} onRemove={() => setDrafts(prev => prev.filter(i => i.id !== item.id))} />)}</div>
-            {draftDuplicates.size > 0 && <div className="alert" role="status">목록에 비슷한 품목이 있습니다. {chosen.filter(item => draftDuplicates.has(item.id)).map(item => item.productName).join(', ')}</div>}
             <ReviewReminder drafts={drafts} warnings={analysis.parsed.warnings} />
-            <button className="primary add-button" type="button" onClick={addDrafts}>{draftDuplicates.size ? '중복 후보 포함해 담기' : '선택한 품목 담기'}</button></>}
+            <button className="primary add-button" type="button" onClick={addDrafts}>{addLabel}</button></>}
         </section>}
-        <section key={requestNumber} className="panel list-panel" id="purchase-items"><div className="section-heading"><div><div className="section-kicker">구매 목록</div><h2 ref={listHeading} tabIndex={-1}>담아둔 품목 <span className="title-count">{activeItems.length}</span></h2><p>수량과 단가를 직접 확인하고 필요한 품목을 선택하세요.</p></div></div>
+        <section key={requestNumber} className="panel list-panel" id="purchase-items"><div className="section-heading"><div><div className="section-kicker">구매 목록</div><h2 ref={listHeading} tabIndex={-1}>담아둔 품목 <span className="title-count">{listed.length}</span></h2><p>금액을 확인하고 예산을 정해 주세요. 상품 내용은 카드의 ‘상품 수정’에서 고쳐요.</p></div></div>
+          <ImportNotes notes={importNotes} />
           <div className="filters"><label className="search"><span aria-hidden="true">⌕</span><input aria-label="품목 검색" value={query} onChange={e => setQuery(e.target.value)} placeholder="상품명, 판매처, 옵션 검색" /></label><select aria-label="쇼핑몰 필터" value={shopFilter} onChange={e => setShopFilter(e.target.value as Shop | 'all')}><option value="all">전체 쇼핑몰</option><ShopOptions /></select><select aria-label="선택 상태 필터" value={selection} onChange={e => setSelection(e.target.value as typeof selection)}><option value="all">전체 상태</option><option value="selected">선택됨</option><option value="unselected">선택 안 됨</option></select></div>
-          {pending.itemCount > 0 && <InputProgress counts={pending} />}
+          {pending.itemCount > 0 && <InputProgress counts={pending} purposeMissing={purposeMissing} />}
           <BudgetBulkBar items={visible} recentBudgets={recentBudgets} favoriteBudgets={favorites} onAssignBudget={applyBudget} />
           {visible.length ? <div className="cards">{visible.map(item => <ItemCard key={item.id} item={item} todo={itemTodo(item, shippingCards.find(card => card.itemIds.includes(item.id)))} onChange={next => setItems(prev => prev.map(i => i.id === next.id ? next : i))} onRemove={() => setItems(prev => prev.filter(i => i.id !== item.id))}>
             <InlineBudget item={item} recentBudgets={recentBudgets} favoriteBudgets={favorites} onAssignBudget={applyBudget} onSplitItem={applySplit} onClearSplit={clearSplit} />
             <ItemShipping item={item} cards={shippingCards} />
-          </ItemCard>)}</div> : <div className="empty"><div className="empty-icon">▧</div><strong>{items.length ? '조건에 맞는 품목이 없습니다' : '아직 담긴 품목이 없어요'}</strong><p>{items.length ? '검색어나 필터를 바꿔 보세요.' : '장바구니를 분석하거나 직접 품목을 등록해 보세요.'}</p></div>}
+          </ItemCard>)}</div> : <div className="empty"><div className="empty-icon">▧</div><strong>{listed.length ? '조건에 맞는 품목이 없습니다' : '아직 담긴 품목이 없어요'}</strong><p>{listed.length ? '검색어나 필터를 바꿔 보세요.' : aside.length ? '아래 ‘빼 둔 상품’에서 다시 담을 수 있어요.' : '장바구니를 분석하거나 직접 품목을 등록해 보세요.'}</p></div>}
+          <SetAsideList items={aside} onRestore={restoreAside} />
         </section>
         {activeItems.length > 0 && <ShippingControls key={`shipping-${requestNumber}`} cards={shippingCards} onConfirm={confirmDelivery}
           onClear={groupId => setShippingConfirmations(previous => clearShippingConfirmation(previous, groupId))}
           onDefer={deferDelivery} onResume={resumeDelivery} onFree={confirmFreeDelivery} onCreate={createShippingGroup} onRemove={removeShippingGroup} />}
-        {activeItems.length > 0 && <details className="panel advanced-setup">
+        {listed.length > 0 && <details className="panel advanced-setup">
           <summary>품목별 예산 상세 정리 (모아서 보기)</summary>
-          <BudgetControls hideBulk items={activeItems} recentBudgets={recentBudgets} favoriteBudgets={favorites} onAssignBudget={applyBudget} onSplitItem={applySplit} onClearSplit={clearSplit} />
+          <BudgetControls hideBulk items={listed} recentBudgets={recentBudgets} favoriteBudgets={favorites} onAssignBudget={applyBudget} onSplitItem={applySplit} onClearSplit={clearSplit} />
           {recentBudgets.length > 0 && <section className="panel"><h2>예산 즐겨찾기</h2>{recentBudgets.map(budget => <label key={budget.id}><input type="checkbox" checked={favorites.some(item => item.id === budget.id)} onChange={event => { const checked = event.target.checked; setFavorites(previous => checked ? [...previous, budget] : previous.filter(item => item.id !== budget.id)); }} />{budget.name}</label>)}</section>}
         </details>}
+        {!analysis && <NextCheckBar counts={pending} />}
       </div><aside className="side-column"><section className="panel request-info" id="request-info">
           <h2>요청 정보</h2>
           {messageItems.length > 0 && <PurchaseStatusSummary items={messageItems} />}
-          <label className="field">구매 목적<input value={purpose} onChange={e => setPurpose(e.target.value)} placeholder="예: 수업 준비물 구입" /></label>
+          <label className="field">구매 목적<input id="purpose-input" value={purpose} onChange={e => setPurpose(e.target.value)} placeholder="예: 수업 준비물 구입" /></label>
           <RequestDepartmentField value={requestDepartment} onChange={setRequestDepartment} />
           {requestDepartment === null && <p>메시지에 요청 부서가 포함되지 않습니다.</p>}
           <p>품의 메시지는 맨 아래 '완성된 품의 메시지'에서 한 번에 확인합니다.</p>
-        </section><section className="panel summary"><div className="section-kicker">현재 목록</div><h2>구매 현황</h2><div className="summary-row"><span>담긴 품목</span><strong>{activeItems.length}개</strong></div><div className="summary-row"><span>선택한 품목</span><strong>{selected.length}개</strong></div><div className="summary-total"><span>선택 품목 계산 금액</span><strong>{won(knownTotal)}</strong><small>{unknownCount ? `금액 미확인 ${unknownCount}개 제외` : '배송비 제외 · 확인 전 금액'}</small></div><div className="summary-help">배송비와 최종 금액은 주문 전 직접 확인해 주세요.</div></section>
+        </section><section className="panel summary"><div className="section-kicker">현재 목록</div><h2>구매 현황</h2><div className="summary-row"><span>담긴 품목</span><strong>{listed.length}개</strong></div><div className="summary-row"><span>선택한 품목</span><strong>{selected.length}개</strong></div><div className="summary-total"><span>선택 품목 계산 금액</span><strong>{won(knownTotal)}</strong><small>{totalNote(selected)}</small></div><div className="summary-help">배송비와 최종 금액은 주문 전 직접 확인해 주세요.</div></section>
         <section className="panel manual"><div className="section-kicker">직접 추가</div><h2>품목 직접 등록</h2><p>장바구니에 없는 물품도 추가할 수 있어요.</p><label className="field">쇼핑몰<select value={newShop} onChange={e => setNewShop(e.target.value as Shop)}><ShopOptions /></select></label><label className="field">상품명<input value={manualName} onChange={e => setManualName(e.target.value)} placeholder="상품명을 입력하세요" onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) addManual(); }} /></label>{manualDuplicate && <div className="alert" role="status">목록에 비슷한 품목이 있습니다.</div>}<button type="button" className="secondary" onClick={addManual}>{manualDuplicate ? '중복 후보 포함해 추가' : '+ 품목 추가'}</button></section>
-        <section className="panel"><h2>구매 요청 초안</h2><p>목록과 예산을 이 브라우저에 저장합니다. 붙여넣은 원문과 담기 전 품목은 저장하지 않습니다.</p><div className="draft-actions"><button type="button" className="secondary" onClick={saveDraft}>초안 저장</button><button type="button" className="secondary" onClick={startNewRequest}>새 요청</button></div><p role="status">{draftNotice}</p><p>'새 요청'은 목록을 비우고 새 요청번호를 만듭니다. 같은 요청을 고쳐 다시 보낼 때는 누르지 않습니다.</p></section>
+        <section className="panel"><h2>구매 요청 초안</h2><p>목록과 예산을 이 브라우저에 저장합니다. 붙여넣은 원문과 담기 전 품목은 저장하지 않습니다. 저장하지 않은 변경이 있으면 새로고침하거나 닫기 전에 확인창이 뜹니다.</p><div className="draft-actions"><button type="button" className="secondary" onClick={saveDraft}>초안 저장</button><button type="button" className="secondary" onClick={startNewRequest}>새 요청</button></div><p role="status">{draftNotice}</p><p>'새 요청'은 목록을 비우고 새 요청번호를 만듭니다. 같은 요청을 고쳐 다시 보낼 때는 누르지 않습니다.</p></section>
       </aside></div>
       <section className="panel final-message" id="final-message" aria-labelledby="final-message-title">
         <div className="section-kicker">마지막 단계</div>
@@ -392,7 +447,7 @@ export function PurchaseRequest() {
         {savedMessage && !savedMessage.ok && <p className="alert" role="alert">{savedMessage.message}</p>}
         <label className="sr-only" htmlFor="message-text">완성된 품의 메시지</label>
         <textarea id="message-text" readOnly value={savedPreview} placeholder="구매 목록에 품목을 담고 선택하면 완성된 메시지가 여기에 표시됩니다." />
-        {pending.itemCount > 0 && <SendCheck counts={pending} />}
+        {pending.itemCount > 0 && <SendCheck counts={pending} purposeMissing={purposeMissing} />}
         <button type="button" className="primary" disabled={!savedPreview} onClick={copyPreview}>품의 메시지 복사</button>
         <CopyResult copy={copyState} message={savedPreview} />
       </section>

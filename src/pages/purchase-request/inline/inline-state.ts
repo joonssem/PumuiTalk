@@ -49,6 +49,8 @@ export type StepInfo = { id: 'import' | 'add' | 'budget' | 'check' | 'copy'; lab
 export type StepInput = {
   hasAnalysis: boolean; draftCount: number; itemCount: number; selectedCount: number;
   budgetPending: number; amountPending: number; shippingPending: number; shippingDeferred: number; canCopy: boolean;
+  /** 구매 목적이 비어 있다. 복사는 막지 않는다. */
+  purposeMissing?: boolean;
 };
 
 /** 진행 단계. 처음 끝나지 않은 단계가 현재 단계이고, 복사 단계는 완료로 표시하지 않는다. */
@@ -69,7 +71,7 @@ export function buildSteps(input: StepInput): StepInfo[] {
     ['add', '담기', addDone, input.draftCount > 0 ? `담기 전 ${input.draftCount}개` : input.itemCount > 0 ? `담은 품목 ${input.itemCount}개` : '담은 품목 없음'],
     ['budget', '예산 입력', budgetDone, none ? '선택한 품목 없음' : input.budgetPending > 0 ? `입력 필요: 예산 ${input.budgetPending}개` : '완료'],
     ['check', '금액·배송비 확인', checkDone, checkDetail],
-    ['copy', '메시지 복사', false, input.canCopy ? '맨 아래에서 복사해 품의 담당자에게 직접 보내 주세요' : '품목을 담고 선택하면 메시지가 만들어집니다'],
+    ['copy', '메시지 복사', false, input.canCopy ? `${input.purposeMissing ? '구매 목적 비어 있음 · ' : ''}맨 아래에서 복사해 품의 담당자에게 직접 보내 주세요` : '품목을 담고 선택하면 메시지가 만들어집니다'],
   ];
   let currentSet = false;
   return list.map(([id, label, done, detail]) => {

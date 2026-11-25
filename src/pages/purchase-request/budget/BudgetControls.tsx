@@ -63,7 +63,8 @@ export function BudgetBulkBar({ items, recentBudgets, favoriteBudgets, onAssignB
   };
   return <section className="budget-bulk-bar" aria-label="선택 품목 일괄 예산 지정">
     <strong className="budget-bulk-count">선택 {selected.length}개</strong>
-    <div className="budget-bulk-field"><label htmlFor={inputId}>일괄 예산명</label><input id={inputId} value={choice.name} placeholder="예산명 입력 또는 선택" onChange={e => { setChoice({ id: null, name: e.target.value }); setMessage(''); }} /></div>
+    <div className="budget-bulk-field"><label htmlFor={inputId}>일괄 예산명</label><input id={inputId} value={choice.name} placeholder="예산명 입력 또는 선택" onChange={e => { setChoice({ id: null, name: e.target.value }); setMessage(''); }}
+      onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); assign(); } }} /></div>
     <div className="budget-bulk-choices" role="group" aria-label="즐겨찾기와 최근 예산">
       {choices.length
         ? choices.map(({ choice: option, favorite }, i) => <button type="button" key={`${option.id ?? option.name}-${i}`} className="budget-chip" aria-label={`${favorite ? '즐겨찾기' : '최근 사용'} 예산 ${option.name}`} aria-pressed={sameChoice(choice, option)} onClick={() => { setChoice(option); setMessage(''); }}>{favorite && <span aria-hidden="true">★ </span>}{option.name}</button>)

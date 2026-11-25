@@ -1,0 +1,53 @@
+/* 구매 목록 요약 카드, 빼 둔 상품, 가져올 때 알림, 따라오는 이동 버튼. */
+
+/* 아래에 붙는 이동 버튼에 초점 대상이 가리지 않게 여유를 둔다. */
+html{scroll-padding-bottom:96px}
+
+.item-card.compact .item-top{flex-wrap:wrap;margin-bottom:8px}
+.item-card.compact .item-heading{flex:1 1 4em;flex-wrap:wrap;gap:2px 8px;min-width:0}
+.item-card.compact .item-heading .muted{color:#4a5868;overflow-wrap:anywhere}
+.item-card.compact .item-top button{min-height:44px;padding:0 10px;white-space:nowrap}
+.item-card.compact .item-edit{border:1px solid #78879c;border-radius:9px;background:#fff;color:#3657b8;font-weight:700;font-size:.85rem}
+.item-summary{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;min-width:0;color:#34495f;font-size:.86rem;line-height:1.55;overflow-wrap:anywhere}
+.item-summary .item-name{flex-basis:100%;color:#1d2a38;font-size:.98rem}
+.item-edit-note{margin:6px 0 0;font-size:.84rem;font-weight:700;color:#4a3000}
+.item-details{margin-top:10px}
+.item-card.compact .amount-check{margin-top:6px}
+.item-card.compact .inline-budget{margin-top:8px}
+.item-card.compact .inline-shipping{margin-top:8px}
+.item-card.compact .inline-shipping[data-todo] .inline-shipping-row{padding:4px 8px;gap:4px 8px}
+.item-card.compact .inline-budget .inline-field{flex:1 1 9em}
+.item-card.compact .item-warnings{margin-top:8px}
+
+.import-notes,.set-aside{margin-top:14px;padding:4px 14px;border:1px solid #78879c;border-radius:11px;min-width:0}
+.import-notes{border:2px solid #a86a00;background:#fff3d6;color:#3d2800}
+.import-notes>summary,.set-aside>summary{min-height:44px;display:list-item;padding:11px 0;cursor:pointer;font-weight:800}
+.import-notes>summary:focus-visible,.set-aside>summary:focus-visible,.set-aside button:focus-visible,.next-check button:focus-visible{outline:3px solid #2a47b8;outline-offset:2px}
+.import-notes ul,.set-aside ul{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:8px}
+.import-notes li{font-size:.88rem;line-height:1.7;overflow-wrap:anywhere}
+.set-aside li{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid #d5dce7}
+.set-aside-info{display:grid;gap:2px;flex:1 1 220px;min-width:0;font-size:.85rem;color:#34495f;overflow-wrap:anywhere}
+.set-aside-info strong{color:#1d2a38;font-size:.94rem}
+.set-aside-reason{color:#4a3000}
+.set-aside button{min-height:44px;padding:0 16px;border:1px solid #385dd6;border-radius:9px;background:#fff;color:#2a47b8;font-weight:700;cursor:pointer}
+
+/* 목록과 배송비 확인 구간에서만 화면 아래에 붙는다. sticky가 구간 전체에서 동작하도록 열을 flex로 둔다. */
+.columns.with-steps>.primary-column{display:flex;flex-direction:column;min-width:0}
+.next-check{position:sticky;bottom:8px;z-index:15;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;padding:8px 12px;border:2px solid #a86a00;border-radius:12px;background:#fff3d6;color:#3d2800;box-shadow:0 6px 20px #28395630}
+.next-check button{min-height:44px;padding:0 18px;border:1px solid #2a47b8;border-radius:9px;background:#2a47b8;color:#fff;font-weight:800;cursor:pointer}
+.next-check p:not(.sr-only){margin:0;flex-basis:100%;font-size:.8rem;font-weight:700;overflow-wrap:anywhere}
+.next-check p:not(.sr-only):empty{display:none}
+.progress-purpose a{display:inline-flex;align-items:center;min-height:44px;color:#1f3a99}
+
+.add-row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:14px}
+.add-row .add-button{margin-top:0}
+
+@media(max-width:640px){
+  .item-card.compact .inline-budget .text-button,.item-card.compact .inline-shipping .text-button{width:auto}
+  .add-row .add-button,.set-aside button{width:100%}
+}
+@media(max-width:360px){
+  .next-check{gap:6px;padding:8px}
+  .next-check strong{font-size:.85rem}
+  .next-check button{padding:0 10px;font-size:.88rem}
+}

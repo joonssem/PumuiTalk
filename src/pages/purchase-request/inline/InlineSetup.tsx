@@ -90,44 +90,64 @@ export function ItemShipping({ item, cards }: { item: PurchaseItem; cards: reado
   </div></div>;
 }
 
-/** 목록 위에서 남은 입력과 확인을 나눠 알려 주고 다음 칸으로 이동시킨다. */
-export function InputProgress({ counts }: { counts: PendingCounts }) {
-  const [message, setMessage] = useState('');
-  // 남은 건수가 바뀌면 이전 이동 안내는 지운다.
-  useEffect(() => setMessage(''), [counts.input, counts.unchecked, counts.deferred]);
-  const next = () => {
-    // 안내 순서대로 예산, 상품금액, 배송비를 찾는다.
-    const target = jumpTo([...targets.budget, ...targets.amount, ...targets.shipping]);
-    if (!target) { setMessage('이동할 칸이 없습니다. 목록의 검색어와 필터를 확인해 주세요.'); return; }
-    const label = target.getAttribute('aria-label') ?? target.querySelector('h3')?.textContent ?? '입력 칸';
-    setMessage(`다음 항목: ${label}`);
-  };
+const purposeLink = <a href="#request-info" onClick={event => { event.preventDefault(); jumpTo(['#purpose-input', '#request-info h2']); }}>구매 목적 비어 있음</a>;
+
+/** 목록 위에서 남은 입력과 확인을 나눠 알려 준다. 이동은 아래의 NextCheckBar가 맡는다. */
+export function InputProgress({ counts, purposeMissing = false }: { counts: PendingCounts; purposeMissing?: boolean }) {
   const deferred = counts.deferred > 0 && <span>→ 담당자에게 맡김 {counts.deferred}곳</span>;
   const clear = counts.input + counts.unchecked === 0;
   const tile = (count: number, text: string) => <strong className="progress-count" data-zero={count === 0}>{count === 0 ? '✓' : '▲'} {text} {count}건</strong>;
-  return <section className="input-progress" data-state={clear ? 'done' : 'todo'} aria-label="입력과 확인 요약">
+  return <section className="input-progress" data-state={clear && !purposeMissing ? 'done' : 'todo'} aria-label="입력과 확인 요약">
     {clear
-      ? <><strong className="progress-done">✓ 입력과 확인이 모두 끝났어요</strong>{deferred}</>
+      ? <>{purposeMissing
+        ? <><strong className="progress-count" data-zero="true">✓ 예산·금액·배송비 확인 완료</strong><span className="progress-purpose">▲ {purposeLink}</span></>
+        : <strong className="progress-done">✓ 입력과 확인이 모두 끝났어요</strong>}{deferred}</>
       : <>{tile(counts.input, '입력 필요')}{tile(counts.unchecked, '확인 전')}
         <span>예산 미지정 {counts.budgetItemIds.length}개 · 상품금액 {counts.amountItemIds.length}개 · 배송비 {counts.shippingKeys.length}곳</span>
-        {deferred}
-        <button type="button" className="secondary" onClick={next}>다음 항목으로</button></>}
-    <p className="input-progress-status" role="status">{message}</p>
+        {deferred}</>}
   </section>;
 }
 
+/** 목록과 배송비 확인을 보는 동안 화면 아래를 따라오는 이동 버튼. 확인을 대신하지 않는다. */
+export function NextCheckBar({ counts }: { counts: PendingCounts }) {
+  const [message, setMessage] = useState('');
+  const [failed, setFailed] = useState(false);
+  // 남은 건수가 바뀌면 이전 이동 안내는 지운다.
+  useEffect(() => setMessage(''), [counts.input, counts.unchecked]);
+  const remaining = counts.input + counts.unchecked;
+  if (remaining === 0) return null;
+  const next = () => {
+    // 안내 순서대로 예산, 상품금액, 배송비를 찾는다.
+    const target = jumpTo([...targets.budget, ...targets.amount, ...targets.shipping]);
+    setFailed(!target);
+    if (!target) { setMessage('이동할 칸이 없습니다. 목록의 검색어와 필터를 확인해 주세요.'); return; }
+    const label = target.getAttribute('aria-label') ?? target.querySelector('h3')?.textContent ?? '입력 칸';
+    setMessage(`이동한 곳: ${label}`);
+  };
+  return <div className="next-check">
+    <strong>남은 입력·확인 {remaining}건</strong>
+    <button type="button" onClick={next}>다음 확인할 곳</button>
+    {/* 이동한 곳은 초점으로 보이므로 보조기기에만 읽고, 이동하지 못한 이유는 화면에도 보인다. */}
+    <p role="status" className={failed ? undefined : 'sr-only'}>{message}</p>
+  </div>;
+}
+
 /** 복사 버튼 위의 남은 항목 요약. 남아 있어도 복사는 막지 않는다. */
-export function SendCheck({ counts }: { counts: PendingCounts }) {
+export function SendCheck({ counts, purposeMissing = false }: { counts: PendingCounts; purposeMissing?: boolean }) {
   const headingId = useId();
   const link = (count: number, text: string, anchor: string, selectors: readonly string[]) => count > 0
     && <li><a href={`#${anchor}`} onClick={event => { event.preventDefault(); jumpTo([...selectors, `#${anchor} h2`]); }}>{text}</a></li>;
   const clear = counts.input + counts.unchecked === 0;
-  return <section className="send-check" data-state={clear ? 'done' : 'todo'} aria-labelledby={headingId}>
-    <h3 id={headingId}>{clear ? '✓' : '▲'} 보내기 전 확인</h3>
-    {clear && <p>입력과 확인이 모두 끝났어요.</p>}
+  const done = clear && !purposeMissing;
+  return <section className="send-check" data-state={done ? 'done' : 'todo'} aria-labelledby={headingId}>
+    <h3 id={headingId}>{done ? '✓' : '▲'} 보내기 전 확인</h3>
+    {done && <p>입력과 확인이 모두 끝났어요.</p>}
+    {clear && purposeMissing && <p>예산·금액·배송비 확인은 끝났어요.</p>}
+    {purposeMissing && <p>구매 목적을 비워 두면 메시지 제목이 '(품의) 물품 구입'이 돼요. 그대로도 복사할 수 있어요.</p>}
     {counts.unchecked > 0 && <p>확인 전 {counts.unchecked}건이 있어요. 그대로 보내도 담당자가 알 수 있어요.</p>}
     {counts.input > 0 && <p>입력 필요 {counts.input}건이 있어요. 그대로 보내면 예산이 '미지정'으로 표시돼요.</p>}
-    {counts.input + counts.unchecked + counts.deferred > 0 && <ul>
+    {(purposeMissing || counts.input + counts.unchecked + counts.deferred > 0) && <ul>
+      {purposeMissing && <li>{purposeLink}</li>}
       {link(counts.budgetItemIds.length, `예산 미지정 ${counts.budgetItemIds.length}개`, 'purchase-items', targets.budget)}
       {link(counts.amountItemIds.length, `상품금액 확인 전 ${counts.amountItemIds.length}개`, 'purchase-items', targets.amount)}
       {link(counts.shippingKeys.length, `배송비 확인 전 ${counts.shippingKeys.length}곳`, 'shipping-check', targets.shipping)}

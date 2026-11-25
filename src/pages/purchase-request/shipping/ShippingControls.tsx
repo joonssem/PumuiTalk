@@ -29,7 +29,7 @@ function reasonText(card: ShippingCard, reason: ShippingPendingReason): string {
     case 'no-fee': return card.manual ? '배송비를 직접 확인해 주세요.' : '장바구니에 배송비가 표시되지 않았어요.';
     case 'amount-unknown': return '금액을 모르는 품목이 있어 무료 조건을 판단할 수 없어요.';
     case 'needs-budget': return '여러 예산에 걸친 배송비예요. 부담 예산을 골라 주세요.';
-    case 'user-recheck': return '담은 품목이 바뀌었어요. 배송비를 다시 확인해 주세요.';
+    case 'user-recheck': return '예산이나 담은 품목이 바뀌었어요. 배송비를 다시 확인해 주세요.';
     case 'no-shipping-info': return '배송 정보가 없어요.';
   }
 }
@@ -208,7 +208,7 @@ export function ShippingControls({ cards, ...actions }: ShippingActions & { card
   return <section ref={section} className="panel ship-check" id="shipping-check" aria-labelledby={headingId}>
     <div className="section-kicker">확인</div>
     <h2 ref={heading} id={headingId} tabIndex={-1}>배송비 확인</h2>
-    <p>판매업체 묶음마다 확인해 주세요. 예산이나 담은 품목을 바꾸면 다시 확인해야 해요.</p>
+    <p><strong>예산을 먼저 정한 뒤 배송비를 확인해 주세요.</strong> 판매업체 묶음마다 확인하며, 확인한 뒤 예산이나 담은 품목을 바꾸면 다시 확인해야 해요.</p>
     {cards.length === 0 ? <p>확인할 배송비가 없습니다.</p> : <>
       <p className="ship-count" data-state={count('pending') ? 'todo' : 'done'}>{count('pending') ? '▲' : '✓'} 확인 전 {count('pending')}곳 · 담당자에게 맡김 {count('deferred')}곳 · 직접 확인 {count('confirmed')}곳</p>
       {cards.map((card, index) => <Card key={card.key} card={card} index={index + 1} onCreated={setFocusKey}
