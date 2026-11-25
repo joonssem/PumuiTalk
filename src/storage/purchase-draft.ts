@@ -5,6 +5,8 @@ import type { RequestDepartment } from '../domain/purchase/request-department.ts
 export type DraftBudget = { id: string | null; name: string };
 type DraftShippingConfirmation = { groupId: string; fee: number; budgetId: string | null; confirmedAt: string; basis: string };
 
+type DraftShippingDeferral = { key: string; basis: string };
+
 export type PurchaseDraft = {
   items: readonly PurchaseItem[];
   purpose: string;
@@ -14,6 +16,8 @@ export type PurchaseDraft = {
   requestDepartment?: RequestDepartment | null;
   shippingGroups?: readonly ShippingGroup[];
   shippingConfirmations?: readonly DraftShippingConfirmation[];
+  /** 배송비를 담당자에게 맡긴 기록. */
+  shippingDeferrals?: readonly DraftShippingDeferral[];
 };
 
 export type DraftStorage = {
@@ -71,12 +75,15 @@ const shippingGroup = (value: unknown) => record(value) && string(value.id)
 const shippingConfirmation = (value: unknown) => record(value) && string(value.groupId)
   && integer(value.fee) && nullableString(value.budgetId) && string(value.confirmedAt) && string(value.basis);
 
+const shippingDeferral = (value: unknown) => record(value) && string(value.key) && string(value.basis);
+
 function isDraft(value: unknown): value is PurchaseDraft {
   const budget = (candidate: unknown) => record(candidate) && nullableString(candidate.id) && string(candidate.name);
   return record(value) && string(value.purpose) && string(value.requestNumber)
     && (value.requestDepartment == null || isRequestDepartment(value.requestDepartment))
     && (value.shippingGroups === undefined || arrayOf(shippingGroup)(value.shippingGroups))
     && (value.shippingConfirmations === undefined || arrayOf(shippingConfirmation)(value.shippingConfirmations))
+    && (value.shippingDeferrals === undefined || arrayOf(shippingDeferral)(value.shippingDeferrals))
     && arrayOf(budget)(value.recentBudgets) && arrayOf(budget)(value.favoriteBudgets)
     && arrayOf(item => record(item) && Object.entries(itemFields).every(([key, check]) => check(item[key])))(value.items);
 }
@@ -103,6 +110,9 @@ function snapshot(draft: PurchaseDraft): PurchaseDraft {
         groupId, fee, budgetId, confirmedAt, basis,
       })),
     }),
+    ...(draft.shippingDeferrals === undefined ? {} : {
+      shippingDeferrals: draft.shippingDeferrals.map(({ key, basis }) => ({ key, basis })),
+    }),
     ...(draft.shippingGroups === undefined ? {} : {
       shippingGroups: draft.shippingGroups.map(({ id, shop, seller, itemIds, displayedFee, expectedFee, freeShippingThreshold, confirmedFee, confirmedAt, budgetId }) => ({
         id, shop, seller, itemIds: [...itemIds], displayedFee, expectedFee, freeShippingThreshold, confirmedFee, confirmedAt, budgetId,
@@ -122,7 +132,7 @@ export const createRequestNumber = (): string => `PT-${crypto.randomUUID()}`;
 
 /** 새 요청: 새 요청번호로 품목·목적·배송비를 비운다. 예산 목록과 요청 부서는 유지한다. 저장은 호출자가 한다. */
 export function startNewRequestDraft(draft: PurchaseDraft, requestNumber: string = createRequestNumber()): PurchaseDraft {
-  return { ...draft, items: [], purpose: '', requestNumber, shippingGroups: [], shippingConfirmations: [] };
+  return { ...draft, items: [], purpose: '', requestNumber, shippingGroups: [], shippingConfirmations: [], shippingDeferrals: [] };
 }
 
 // 접근 자체가 거부될 수 있는 window.localStorage는 함수로 전달할 수 있다.

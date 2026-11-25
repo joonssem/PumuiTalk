@@ -5,11 +5,11 @@ import { assemble } from '../../../src/parsers/cartCommon.ts';
 import { splitItemByBudget, splitSourceAmount } from '../../../src/domain/budget/index.ts';
 import { canConfirmAmount, isAmountConfirmed, setAmountConfirmed } from '../../../src/domain/purchase/amount.ts';
 import {
-  applyShippingConfirmations, confirmShippingFee, deriveCartShipping, reviewShippingGroups,
+  applyShippingConfirmations, confirmShippingFee, listShippingPending, reviewShippingGroups,
 } from '../../../src/domain/shipping/index.ts';
 import { buildPurchaseMessage, parsePurchaseMessage, REQUEST_ID_PATTERN } from '../../../src/messenger/index.ts';
 import { createManualItem, editItem } from '../../../src/pages/purchase-request/model.ts';
-import { createRequestNumber, startNewRequestDraft } from '../../../src/storage/purchase-draft.ts';
+import { createPurchaseDraftStore, createRequestNumber, startNewRequestDraft } from '../../../src/storage/purchase-draft.ts';
 
 const context = { importBatchId: 'acc', importedAt: '2026-01-01T00:00:00Z' };
 const A = { id: 'b-a', name: '합성 예산A' };
@@ -42,7 +42,7 @@ test('새 요청은 새 번호를 만들고 목록·목적·배송비를 비우�
   const next = startNewRequestDraft(before, 'PT-new');
   assert.deepEqual(next, {
     items: [], purpose: '', recentBudgets: [A], favoriteBudgets: [B], requestNumber: 'PT-new',
-    requestDepartment: 'grade-2', shippingGroups: [], shippingConfirmations: [],
+    requestDepartment: 'grade-2', shippingGroups: [], shippingConfirmations: [], shippingDeferrals: [],
   });
   assert.equal(JSON.stringify(before), snapshot);
 });
@@ -138,36 +138,47 @@ const bundleCart = (fee = 3000) => parsed(
   cartDraft({ productName: '합성 둘째', shipping: bundle(fee) }),
 );
 
-test('가져온 묶음의 일부만 담으면 배송비를 자동 확인하지 않는다', () => {
+test('가져온 묶음의 일부만 담으면 배송비를 한 번에 확인하는 대상으로 내지 않는다', () => {
   for (const fee of [3000, 0]) {
     const cart = bundleCart(fee);
     const added = [cart.items[0]];
-    const derived = deriveCartShipping(cart.shippingGroups, added, []);
-    assert.deepEqual(derived.confirmations, []);
-    assert.deepEqual(derived.pending, [{ groupId: cart.shippingGroups[0].id, itemIds: [added[0].id], reason: 'partial-group' }]);
+    const [pending] = listShippingPending(cart.shippingGroups, added, []);
+    assert.deepEqual([pending.reason, pending.itemIds, pending.suggestedFee], ['partial-group', [added[0].id], fee]);
     assert.equal(reviewShippingGroups(cart.shippingGroups, added).groups[0].selection, 'partial');
-    const built = message(added, applyShippingConfirmations(cart.shippingGroups, added, derived.confirmations));
+    const built = message(added, applyShippingConfirmations(cart.shippingGroups, added, []));
     assert.deepEqual([built.message.totals.shippingConfirmedGroups, built.message.totals.shippingUnconfirmedGroups], [0, 1]);
   }
 });
 
-test('담은 뒤 선택을 해제해도 확인 필요가 되고 사람이 확정하면 그 값을 쓴다', () => {
+test('담은 뒤 선택을 해제해도 일부 담기이며 사람이 확정하면 그 값을 쓴다', () => {
   const cart = bundleCart();
   const items = [cart.items[0], { ...cart.items[1], selected: false }];
-  assert.equal(deriveCartShipping(cart.shippingGroups, items, []).pending[0].reason, 'partial-group');
+  assert.equal(listShippingPending(cart.shippingGroups, items, [])[0].reason, 'partial-group');
   const user = confirmShippingFee(cart.shippingGroups, items, [], {
     groupId: cart.shippingGroups[0].id, fee: 2500, confirmedAt: '2026-01-01T00:00:00Z',
   });
-  const derived = deriveCartShipping(cart.shippingGroups, items, user.confirmations);
-  assert.deepEqual(derived.pending, []);
-  assert.equal(applyShippingConfirmations(cart.shippingGroups, items, derived.confirmations)[0].confirmedFee, 2500);
+  assert.deepEqual(listShippingPending(cart.shippingGroups, items, user.confirmations), []);
+  assert.equal(applyShippingConfirmations(cart.shippingGroups, items, user.confirmations)[0].confirmedFee, 2500);
 });
 
-test('묶음을 모두 담으면 분할해도 자동 확인하고, 분할 행 하나를 빼면 확인이 필요하다', () => {
+test('묶음을 모두 담으면 분할해도 한 번에 확인할 수 있고, 분할 행 하나를 빼면 일부 담기가 된다', () => {
   const cart = bundleCart();
   const split = splitItemByBudget(cart.items, cart.items[0].id, halves);
   const assigned = split.items.map((row) => ({ ...row, budgetId: A.id, budgetName: A.name }));
-  assert.deepEqual(deriveCartShipping(cart.shippingGroups, assigned, []).autoGroupIds, [cart.shippingGroups[0].id]);
+  assert.equal(listShippingPending(cart.shippingGroups, assigned, [])[0].reason, 'confirm');
   const dropped = assigned.map((row) => (row.id === split.splitItems[0].id ? { ...row, selected: false } : row));
-  assert.equal(deriveCartShipping(cart.shippingGroups, dropped, []).pending[0].reason, 'partial-group');
+  assert.equal(listShippingPending(cart.shippingGroups, dropped, [])[0].reason, 'partial-group');
+});
+
+test('담당자에게 맡긴 기록은 초안에 저장·복구하고 새 요청에서 비운다', () => {
+  const memory = new Map();
+  const store = createPurchaseDraftStore({ getItem: (key) => memory.get(key) ?? null, setItem: (key, value) => memory.set(key, value) });
+  const draft = {
+    items: [], purpose: '합성', recentBudgets: [], favoriteBudgets: [], requestNumber: 'PT-x',
+    shippingDeferrals: [{ key: 'g', basis: 'b', extra: '저장 안 함' }],
+  };
+  assert.equal(store.save(draft).status, 'saved');
+  assert.deepEqual(store.load().draft.shippingDeferrals, [{ key: 'g', basis: 'b' }]);
+  assert.deepEqual(startNewRequestDraft(draft, 'PT-y').shippingDeferrals, []);
+  assert.equal(store.save({ ...draft, shippingDeferrals: [{ key: 1 }] }).status, 'invalid-draft');
 });

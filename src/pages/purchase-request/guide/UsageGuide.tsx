@@ -1,0 +1,25 @@
+import React, { useEffect, useState } from 'react';
+import { markGuideSeen, readGuideOpen, saveGuideOpen } from './usage-guide.ts';
+
+const storage = () => window.localStorage;
+
+export function UsageGuide() {
+  const [open, setOpen] = useState(() => readGuideOpen(storage));
+  useEffect(() => markGuideSeen(storage), []);
+  // details의 toggle 이벤트는 처음 그릴 때도 발생하므로 summary를 누른 경우만 저장한다.
+  const toggle = (event: React.MouseEvent) => {
+    event.preventDefault();
+    setOpen(!open);
+    saveGuideOpen(storage, !open);
+  };
+  return <details className="panel usage-guide" open={open}>
+    <summary onClick={toggle}>사용법 안내</summary>
+    <p>금액과 배송비는 담는 분이 확인해 주세요. 장바구니에서 읽은 값을 함께 보여 드려요.</p>
+    <ol>
+      <li>쇼핑몰 장바구니에서 내 상품만 선택해 배송비를 확인한 뒤 복사하세요.</li>
+      <li>붙여넣고 내 품목만 담으세요.</li>
+      <li>예산을 입력한 뒤 금액과 배송비를 확인하세요.</li>
+      <li>메시지를 복사해 쿨메신저로 직접 보내세요.</li>
+    </ol>
+  </details>;
+}

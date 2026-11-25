@@ -5,8 +5,8 @@ import './purchase-status.css';
 
 function hint(item: PurchaseItem): string {
   if (item.calculatedAmount === null) return '상품금액이 필요합니다. 수량과 단가를 입력해 주세요.';
-  if (item.priceVerified) return '장바구니 소계 대조로 확인됐습니다.';
   const amount = `상품금액 ${item.calculatedAmount.toLocaleString('ko-KR')}원`;
+  if (item.priceVerified) return `${amount} · 장바구니 업체 소계와 품목 합이 맞아 확인됐습니다(소계 대조).`;
   return item.userVerified ? `${amount} · 직접 확인함` : `${amount}이 맞으면 체크해 주세요.`;
 }
 
@@ -17,6 +17,7 @@ export function AmountCheck({ item, onChange }: { item: PurchaseItem; onChange: 
     <label className="check">
       <input type="checkbox" aria-label={`${item.productName} 금액 확인`} aria-describedby={hintId}
         checked={isAmountConfirmed(item)} disabled={!canConfirmAmount(item) || item.priceVerified}
+        data-need-focus={item.selected && canConfirmAmount(item) && !isAmountConfirmed(item) ? 'amount' : undefined}
         onChange={event => onChange(setAmountConfirmed(item, event.target.checked))} />
       <span>금액 확인</span>
     </label>

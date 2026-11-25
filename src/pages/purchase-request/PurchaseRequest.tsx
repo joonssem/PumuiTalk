@@ -7,14 +7,16 @@ import type { BudgetChoice, SplitAllocation, SplitResult } from './budget/Budget
 import type { RequestDepartment } from '../../domain/purchase/request-department.ts';
 import { RequestDepartmentField } from './request-department/RequestDepartmentField.tsx';
 import { findPotentialDuplicates } from '../../domain/purchase/duplicates.ts';
-import { applyShippingConfirmations, clearShippingConfirmation, confirmShippingFee, createManualShippingGroup, deriveCartShipping, removeManualShippingGroup, reviewShippingGroups } from '../../domain/shipping/index.ts';
-import type { ShippingConfirmation } from '../../domain/shipping/index.ts';
+import { applyShippingConfirmations, clearShippingConfirmation, clearShippingDeferral, confirmShippingFee, createManualShippingGroup, deferShipping, removeManualShippingGroup, setFreeShippingConfirmed } from '../../domain/shipping/index.ts';
+import type { ShippingConfirmation, ShippingDeferral } from '../../domain/shipping/index.ts';
 import { PurchaseItemStatus, PurchaseStatusSummary } from './status/PurchaseStatusSummary.tsx';
 import { AmountCheck } from './status/AmountCheck.tsx';
 import { requestNewDraft } from './new-request.ts';
 import { ShippingControls } from './shipping/ShippingControls.tsx';
-import { InlineBudget, InlineShipping, InputProgress, ShippingSummary, StepRail } from './inline/InlineSetup.tsx';
-import { buildShippingSummary, buildSteps, pendingInputs, shippingReasonTexts, shippingStateOf } from './inline/inline-state.ts';
+import { buildShippingCards } from './shipping/shipping-cards.ts';
+import { UsageGuide } from './guide/UsageGuide.tsx';
+import { InlineBudget, InputProgress, ItemShipping, SendCheck, StepRail } from './inline/InlineSetup.tsx';
+import { buildSteps, countPending } from './inline/inline-state.ts';
 import { buildPurchaseMessage, REQUEST_ID_PATTERN } from '../../messenger/index.ts';
 import { createPurchaseDraftStore, createRequestNumber } from '../../storage/purchase-draft.ts';
 import { analyzeCart } from '../../parsers/index.ts';
@@ -43,7 +45,7 @@ export function ItemCard({ item, onChange, onRemove, children }: { item: Purchas
       <label className="field wide">상품명<input readOnly={isSplit} value={item.productName} onChange={e => update({ productName: e.target.value })} /></label>
       <label className="field">옵션<input readOnly={isSplit} value={item.option ?? ''} placeholder="옵션 없음" onChange={e => update({ option: e.target.value || null })} /></label>
       <label className="field">수량<input type="number" min="1" step="1" readOnly={isSplit} value={item.quantity ?? ''} onChange={e => update({ quantity: asNumber(e.target.value, 1) })} /></label>
-      <label className="field">단가 <span className="sub-label">원</span><input type="number" min="0" step="1" readOnly={isSplit} value={item.discountedUnitPrice ?? ''} onChange={e => update({ discountedUnitPrice: asNumber(e.target.value, 0) })} /></label>
+      <label className="field">단가 <span className="sub-label">원</span><input type="number" min="0" step="1" readOnly={isSplit} value={item.discountedUnitPrice ?? ''} data-need-focus={item.selected && !isSplit && item.calculatedAmount === null ? 'amount' : undefined} onChange={e => update({ discountedUnitPrice: asNumber(e.target.value, 0) })} /></label>
       <label className="field">판매처<input readOnly={isSplit} value={item.seller ?? ''} placeholder="미확인" onChange={e => update({ seller: e.target.value || null })} /></label>
     </div>
     <AmountCheck item={item} onChange={onChange} />
@@ -75,6 +77,7 @@ export function PurchaseRequest() {
   const [items, setItems] = useState<PurchaseItem[]>(() => [...(restored?.items ?? [])]);
   const [shippingGroups, setShippingGroups] = useState<ShippingGroup[]>(() => [...(restored?.shippingGroups ?? [])]);
   const [shippingConfirmations, setShippingConfirmations] = useState<ShippingConfirmation[]>(() => [...(restored?.shippingConfirmations ?? [])]);
+  const [shippingDeferrals, setShippingDeferrals] = useState<ShippingDeferral[]>(() => [...(restored?.shippingDeferrals ?? [])]);
   const [query, setQuery] = useState('');
   const [shopFilter, setShopFilter] = useState<Shop | 'all'>('all');
   const [selection, setSelection] = useState<'all' | 'selected' | 'unselected'>('all');
@@ -98,22 +101,19 @@ export function PurchaseRequest() {
 
   const chosen = selectDraftItems(drafts);
   const shippingItems = activeItems.map(item => item.selected && !item.productName.trim() ? { ...item, selected: false } : item);
-  // 장바구니 표시 배송비는 자동으로 확인하고, 사용자가 확정한 값만 저장한다. 사용자가 입력해야 하는 곳은 pending으로 남는다.
-  const derivedShipping = deriveCartShipping(shippingGroups, shippingItems, shippingConfirmations);
-  const shippingState = shippingStateOf(derivedShipping);
-  const shippingReview = reviewShippingGroups(shippingGroups, derivedShipping.items, derivedShipping.confirmations);
-  const applicableGroups = applyShippingConfirmations(shippingGroups, derivedShipping.items, derivedShipping.confirmations);
-  const activeGroupIds = new Set(shippingReview.groups.filter(group => group.memberItemIds.length > 0).map(group => group.groupId));
-  const pending = pendingInputs(shippingItems, derivedShipping.pending);
-  const messageItems = derivedShipping.items.filter(item => item.selected);
+  // 장바구니 표시 배송비는 제안값이다. 담는 사람이 확인한 값만 확정한다.
+  const shippingCards = buildShippingCards(shippingItems, shippingGroups, shippingConfirmations, shippingDeferrals);
+  const applicableGroups = applyShippingConfirmations(shippingGroups, shippingItems, shippingConfirmations);
+  const pending = countPending(shippingItems, shippingCards);
+  const messageItems = shippingItems.filter(item => item.selected);
   const savedMessage = messageItems.length ? buildPurchaseMessage({
     purpose, requestId: requestNumber, requestDepartment, items: messageItems, shippingGroups: applicableGroups,
   }) : null;
   const savedPreview = savedMessage?.ok ? savedMessage.text : '';
-  const summaryRows = buildShippingSummary(derivedShipping.items, shippingGroups, shippingReview, shippingState);
   const steps = buildSteps({
-    hasAnalysis: analysis !== null, draftCount: drafts.length, itemCount: activeItems.length, selectedCount: selected.length,
-    budgetPending: pending.budgetItemIds.length, shippingPending: pending.shippingKeys.length, canCopy: savedPreview !== '',
+    hasAnalysis: analysis !== null, draftCount: drafts.length, itemCount: activeItems.length, selectedCount: pending.itemCount,
+    budgetPending: pending.budgetItemIds.length, amountPending: pending.amountItemIds.length,
+    shippingPending: pending.shippingKeys.length, shippingDeferred: pending.deferred, canCopy: savedPreview !== '',
   });
   const draftDuplicates = new Set(findPotentialDuplicates(items, chosen).map(match => match.incomingItemId));
   const manualCandidate = manualName.trim() ? {
@@ -200,6 +200,28 @@ export function PurchaseRequest() {
     });
     if (!result.ok) return result;
     setShippingConfirmations(result.confirmations);
+    setShippingDeferrals(previous => clearShippingDeferral(previous, groupId));
+    return { ok: true } as const;
+  }
+
+  function deferDelivery(keys: readonly string[]) {
+    let next = shippingDeferrals;
+    for (const key of keys) {
+      const result = deferShipping(shippingGroups, shippingItems, shippingConfirmations, next, key);
+      if (!result.ok) return result;
+      next = result.deferrals;
+    }
+    setShippingDeferrals(next);
+    return { ok: true } as const;
+  }
+
+  const resumeDelivery = (keys: readonly string[]) => setShippingDeferrals(previous => keys.reduce(clearShippingDeferral, previous));
+
+  function confirmFreeDelivery(itemIds: readonly string[], confirmed: boolean) {
+    const result = setFreeShippingConfirmed(items, itemIds, confirmed);
+    if (!result.ok) return result;
+    setItems(result.items);
+    resumeDelivery(itemIds);
     return { ok: true } as const;
   }
 
@@ -208,7 +230,8 @@ export function PurchaseRequest() {
     if (!result.ok) return { ok: false, message: result.message } as const;
     setShippingGroups(result.groups);
     setItems(result.items);
-    setNotice('배송비를 입력할 배송 그룹을 만들었습니다. 금액을 직접 입력해 확정해 주세요.');
+    resumeDelivery(itemIds);
+    setNotice('배송비를 입력할 배송 그룹을 만들었습니다. 배송비를 확인해 주세요.');
     return { ok: true, groupId: result.group.id } as const;
   }
 
@@ -218,6 +241,7 @@ export function PurchaseRequest() {
     setShippingGroups(result.groups);
     setItems(result.items);
     setShippingConfirmations(result.confirmations);
+    resumeDelivery([groupId]);
     setNotice('직접 입력 배송 그룹을 해제했습니다.');
   }
 
@@ -229,7 +253,7 @@ export function PurchaseRequest() {
     if (draftLoad.status === 'corrupt' && !draftReplaced.current) {
       if (!window.confirm('기존 초안을 읽을 수 없습니다. 현재 목록으로 덮어쓸까요?')) return;
     }
-    const result = draftStore.save({ items, purpose, recentBudgets, favoriteBudgets: favorites, requestNumber, requestDepartment, shippingGroups, shippingConfirmations });
+    const result = draftStore.save({ items, purpose, recentBudgets, favoriteBudgets: favorites, requestNumber, requestDepartment, shippingGroups, shippingConfirmations, shippingDeferrals });
     if (result.status === 'saved') {
       draftReplaced.current = true;
       setDraftNotice('이 브라우저에 초안을 저장했습니다.');
@@ -242,13 +266,13 @@ export function PurchaseRequest() {
 
   function startNewRequest() {
     const result = requestNewDraft(
-      { items, purpose, recentBudgets, favoriteBudgets: favorites, requestNumber, requestDepartment, shippingGroups, shippingConfirmations },
+      { items, purpose, recentBudgets, favoriteBudgets: favorites, requestNumber, requestDepartment, shippingGroups, shippingConfirmations, shippingDeferrals },
       draftStore, message => window.confirm(message),
     );
     if (!result) return;
     // 초안에 들어가는 값. 예산 목록과 요청 부서는 그대로 둔다.
     setRequestNumber(result.draft.requestNumber);
-    setItems([]); setPurpose(''); setShippingGroups([]); setShippingConfirmations([]);
+    setItems([]); setPurpose(''); setShippingGroups([]); setShippingConfirmations([]); setShippingDeferrals([]);
     // 화면에만 있는 값
     setRaw(''); setManualShop(''); setAnalysis(null); setDrafts([]); setInputChanged(false); setInputError('');
     setManualName(''); setQuery(''); setShopFilter('all'); setSelection('all');
@@ -270,6 +294,7 @@ export function PurchaseRequest() {
     <header className="topbar"><div className="brand"><span className="brand-mark">품</span><span>품의톡<small>구매 요청</small></span></div><span className="local-badge"><span /> 내 컴퓨터에서 작업 중</span></header>
     <main className="layout">
       <div className="page-intro"><div><p className="eyebrow">PURCHASE REQUEST</p><h1>구매할 물품을 모아보세요</h1><p>장바구니를 붙여넣거나 직접 입력해 구매 목록을 정리합니다.</p></div><div className="step-note"><span>1</span> 가져오기 <i /> <span>2</span> 확인하고 담기 <i /> <span>3</span> 목록 정리</div></div>
+      <UsageGuide />
       <div className="columns with-steps"><StepRail steps={steps} /><div className="primary-column">
         <section className="panel import-panel"><div className="panel-title"><div><div className="section-kicker">가져오기</div><h2>장바구니 붙여넣기</h2><p>쇼핑몰의 장바구니 내용을 복사해 아래에 붙여넣어 주세요.</p></div><div className="section-icon" aria-hidden="true">▤</div></div>
           <label className="sr-only" htmlFor="cart-input">장바구니 내용</label><textarea id="cart-input" value={raw} aria-invalid={!!inputError} aria-describedby={inputError ? "cart-error" : undefined} onChange={e => { setRaw(e.target.value); setInputError(''); if (analysis) setInputChanged(true); }} placeholder={'쇼핑몰 장바구니에서 복사한 내용을\n여기에 붙여넣어 주세요.'} />
@@ -291,22 +316,20 @@ export function PurchaseRequest() {
         </section>}
         <section key={requestNumber} className="panel list-panel" id="purchase-items"><div className="section-heading"><div><div className="section-kicker">구매 목록</div><h2 ref={listHeading} tabIndex={-1}>담아둔 품목 <span className="title-count">{activeItems.length}</span></h2><p>수량과 단가를 직접 확인하고 필요한 품목을 선택하세요.</p></div></div>
           <div className="filters"><label className="search"><span aria-hidden="true">⌕</span><input aria-label="품목 검색" value={query} onChange={e => setQuery(e.target.value)} placeholder="상품명, 판매처, 옵션 검색" /></label><select aria-label="쇼핑몰 필터" value={shopFilter} onChange={e => setShopFilter(e.target.value as Shop | 'all')}><option value="all">전체 쇼핑몰</option><ShopOptions /></select><select aria-label="선택 상태 필터" value={selection} onChange={e => setSelection(e.target.value as typeof selection)}><option value="all">전체 상태</option><option value="selected">선택됨</option><option value="unselected">선택 안 됨</option></select></div>
-          <InputProgress budgetCount={pending.budgetItemIds.length} shippingCount={pending.shippingKeys.length} />
-          <ShippingSummary rows={summaryRows} />
+          {pending.itemCount > 0 && <InputProgress counts={pending} />}
           <BudgetBulkBar items={visible} recentBudgets={recentBudgets} favoriteBudgets={favorites} onAssignBudget={applyBudget} />
           {visible.length ? <div className="cards">{visible.map(item => <ItemCard key={item.id} item={item} onChange={next => setItems(prev => prev.map(i => i.id === next.id ? next : i))} onRemove={() => setItems(prev => prev.filter(i => i.id !== item.id))}>
             <InlineBudget item={item} recentBudgets={recentBudgets} favoriteBudgets={favorites} onAssignBudget={applyBudget} onSplitItem={applySplit} onClearSplit={clearSplit} />
-            <InlineShipping item={item} items={derivedShipping.items} groups={applicableGroups} rawGroups={shippingGroups} review={shippingReview} state={shippingState} onCreate={createShippingGroup} onRemove={removeShippingGroup} onConfirm={confirmDelivery} onClear={groupId => setShippingConfirmations(previous => clearShippingConfirmation(previous, groupId))} />
+            <ItemShipping item={item} cards={shippingCards} />
           </ItemCard>)}</div> : <div className="empty"><div className="empty-icon">▧</div><strong>{items.length ? '조건에 맞는 품목이 없습니다' : '아직 담긴 품목이 없어요'}</strong><p>{items.length ? '검색어나 필터를 바꿔 보세요.' : '장바구니를 분석하거나 직접 품목을 등록해 보세요.'}</p></div>}
         </section>
+        {activeItems.length > 0 && <ShippingControls key={`shipping-${requestNumber}`} cards={shippingCards} onConfirm={confirmDelivery}
+          onClear={groupId => setShippingConfirmations(previous => clearShippingConfirmation(previous, groupId))}
+          onDefer={deferDelivery} onResume={resumeDelivery} onFree={confirmFreeDelivery} onCreate={createShippingGroup} onRemove={removeShippingGroup} />}
         {activeItems.length > 0 && <details className="panel advanced-setup">
-          <summary>품목별 예산·배송비 상세 정리 (모아서 보기)</summary>
+          <summary>품목별 예산 상세 정리 (모아서 보기)</summary>
           <BudgetControls hideBulk items={activeItems} recentBudgets={recentBudgets} favoriteBudgets={favorites} onAssignBudget={applyBudget} onSplitItem={applySplit} onClearSplit={clearSplit} />
           {recentBudgets.length > 0 && <section className="panel"><h2>예산 즐겨찾기</h2>{recentBudgets.map(budget => <label key={budget.id}><input type="checkbox" checked={favorites.some(item => item.id === budget.id)} onChange={event => { const checked = event.target.checked; setFavorites(previous => checked ? [...previous, budget] : previous.filter(item => item.id !== budget.id)); }} />{budget.name}</label>)}</section>}
-          {activeGroupIds.size > 0 && <div className="panel">
-            {shippingReview.groups.some(group => group.status === 'stale') && <p className="alert" role="status">품목 선택, 수량 또는 예산이 바뀐 배송 그룹의 금액을 다시 확인해 주세요.</p>}
-            <ShippingControls reasons={shippingReasonTexts(shippingGroups, shippingState)} groups={applicableGroups.filter(group => activeGroupIds.has(group.id))} items={shippingItems} onConfirm={confirmDelivery} onClear={groupId => setShippingConfirmations(previous => clearShippingConfirmation(previous, groupId))} />
-          </div>}
         </details>}
       </div><aside className="side-column"><section className="panel request-info" id="request-info">
           <h2>요청 정보</h2>
@@ -322,10 +345,11 @@ export function PurchaseRequest() {
       <section className="panel final-message" id="final-message" aria-labelledby="final-message-title">
         <div className="section-kicker">마지막 단계</div>
         <h2 id="final-message-title">완성된 품의 메시지</h2>
-        <p>{pending.total > 0 ? `입력 필요 ${pending.total}건이 남아 있습니다. 메시지에는 아직 입력하지 않은 항목이 미지정·확인 전으로 표시됩니다.` : '입력이 모두 끝났습니다. 아래 메시지를 복사해 사용하세요.'}</p>
+        <p>메시지를 복사해 쿨메신저로 직접 보내세요.</p>
         {savedMessage && !savedMessage.ok && <p className="alert" role="alert">{savedMessage.message}</p>}
         <label className="sr-only" htmlFor="message-text">완성된 품의 메시지</label>
         <textarea id="message-text" readOnly value={savedPreview} placeholder="구매 목록에 품목을 담고 선택하면 완성된 메시지가 여기에 표시됩니다." />
+        {pending.itemCount > 0 && <SendCheck counts={pending} />}
         <button type="button" className="primary" disabled={!savedPreview} onClick={copyPreview}>품의 메시지 복사</button>
       </section>
       <div className="notice" role="status" aria-live="polite">{notice}</div>

@@ -19,10 +19,10 @@ test('전달된 행을 그대로 집계하고 미확인 금액과 미지정 예�
     ];
     const html = renderToStaticMarkup(React.createElement(PurchaseStatusSummary, { items }));
     assert.match(html, /품목 수<\/dt><dd>4개/);
-    assert.match(html, /금액 확인 필요<\/dt><dd>2개/);
+    assert.match(html, /금액 확인 전<\/dt><dd>2개/);
     assert.match(html, /예산 미지정<\/dt><dd>2개/);
     for (const item of items.slice(0, 2)) {
-      assert.match(renderToStaticMarkup(React.createElement(PurchaseItemStatus, { item })), /금액 확인 필요.*예산 미지정/);
+      assert.match(renderToStaticMarkup(React.createElement(PurchaseItemStatus, { item })), /금액 확인 전.*예산 미지정/);
     }
     for (const item of items.slice(2)) {
       assert.match(renderToStaticMarkup(React.createElement(PurchaseItemStatus, { item })), /금액 확인됨.*예산 지정됨/);

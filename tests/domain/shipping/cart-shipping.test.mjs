@@ -1,9 +1,10 @@
-// 모든 입력은 합성 데이터이다.
+// 모든 입력은 합성 데이터이다. 장바구니 표시 배송비는 제안값이며 담는 사람이 확인한다.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assignBudget } from '../../../src/domain/budget/index.ts';
+import { assignBudget, splitItemByBudget } from '../../../src/domain/budget/index.ts';
 import {
-  applyShippingConfirmations, confirmShippingFee, createManualShippingGroup, deriveCartShipping, reviewShippingGroups,
+  applyShippingConfirmations, clearShippingDeferral, confirmShippingFee, createManualShippingGroup, deferShipping,
+  listShippingPending, setFreeShippingConfirmed,
 } from '../../../src/domain/shipping/index.ts';
 import { buildPurchaseMessage } from '../../../src/messenger/index.ts';
 
@@ -18,134 +19,150 @@ function item(id, overrides = {}) {
     warnings: [], sourceEvidence: [], userVerified: false, ...overrides,
   };
 }
+const free = (id, overrides = {}) => item(id, { shippingType: 'free', displayedShippingFee: 0, ...overrides });
 function group(id, overrides = {}) {
   return {
     id, shop: 'gmarket', seller: '합성문구', itemIds: [], displayedFee: 3000, freeShippingThreshold: null,
     expectedFee: 3000, confirmedFee: null, confirmedAt: null, budgetId: null, ...overrides,
   };
 }
-const AT = '2026-11-24T09:00:00.000Z';
-const statusOf = (groups, result) => Object.fromEntries(
-  reviewShippingGroups(groups, result.items, result.confirmations).groups.map((g) => [g.groupId, [g.status, g.confirmedFee]]),
-);
+const AT = '2026-11-25T09:00:00.000Z';
+const brief = (pending) => pending.map((p) => [p.key, p.reason, p.suggestedFee]);
+const confirm = (groups, items, confirmations, groupId, fee, budgetId) => {
+  const result = confirmShippingFee(groups, items, confirmations, { groupId, fee, budgetId, confirmedAt: AT });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  return result.confirmations;
+};
+const message = (groups, items, confirmations) => {
+  const built = buildPurchaseMessage({
+    purpose: '합성', requestId: 'REQ-SHIP', items, shippingGroups: applyShippingConfirmations(groups, items, confirmations),
+  });
+  assert.equal(built.ok, true);
+  return built;
+};
 
-test('displayed cart fees are filled in automatically without being stored as user confirmations', () => {
+test('장바구니 표시 배송비는 확정하지 않고 모든 곳을 제안값과 함께 확인 대상으로 낸다', () => {
   const groups = [
     group('paid'),
-    group('bundle', { itemIds: ['b1', 'b2'] }),
-    group('cond-under', { displayedFee: 3000, expectedFee: null, freeShippingThreshold: 100000 }),
-    group('cond-over', { displayedFee: 3000, expectedFee: null, freeShippingThreshold: 5000 }),
+    group('zero', { displayedFee: 0, expectedFee: 0 }),
+    group('cond-under', { expectedFee: null, freeShippingThreshold: 100000 }),
+    group('cond-over', { expectedFee: null, freeShippingThreshold: 5000 }),
   ];
   const items = [
     item('p', { shippingGroupId: 'paid' }),
-    item('b1', { shippingGroupId: 'bundle' }), item('b2', { shippingGroupId: 'bundle' }),
+    item('z', { shippingGroupId: 'zero' }),
     item('u', { shippingGroupId: 'cond-under' }),
     item('o1', { shippingGroupId: 'cond-over' }), item('o2', { shippingGroupId: 'cond-over' }),
-    item('free', { shippingType: 'free', displayedShippingFee: 0 }),
+    free('f'),
+    item('unsel', { selected: false }),
   ];
-  const result = deriveCartShipping(groups, items, []);
-  assert.deepEqual(statusOf(groups, result), {
-    paid: ['confirmed', 3000], bundle: ['confirmed', 3000], 'cond-under': ['confirmed', 3000], 'cond-over': ['confirmed', 0],
-  });
-  assert.deepEqual(result.autoGroupIds, ['paid', 'bundle', 'cond-under', 'cond-over']);
-  // 그룹 없는 무료배송 품목은 장바구니 표시대로 무료 확인으로 본다.
-  assert.equal(result.items.find((i) => i.id === 'free').shippingFeeConfirmed, true);
-  assert.deepEqual(result.autoFreeItemIds, ['free']);
-  assert.deepEqual(result.pending, []);
-  // 메시지에는 배송비 그룹이 한 번씩만 확정 금액으로 들어간다.
-  const applied = applyShippingConfirmations(groups, result.items, result.confirmations);
-  const built = buildPurchaseMessage({ purpose: '합성', requestId: 'REQ-AUTO-1', items: result.items, shippingGroups: applied });
-  assert.equal(built.ok, true);
-  assert.deepEqual([built.message.totals.shippingConfirmed, built.message.totals.shippingConfirmedGroups, built.message.totals.shippingUnconfirmedGroups], [9000, 4, 0]);
-  assert.ok(built.text.includes('배송: 무료'));
+  const pending = listShippingPending(groups, items, []);
+  assert.deepEqual(brief(pending), [
+    ['paid', 'confirm', 3000], ['zero', 'confirm', 0], ['cond-under', 'conditional', 3000], ['cond-over', 'conditional', 0],
+    ['f', 'confirm', 0],
+  ]);
+  assert.ok(pending.every((p) => p.deferred === false));
+  assert.deepEqual(pending.at(-1), { key: 'f', groupId: null, itemIds: ['f'], reason: 'confirm', suggestedFee: 0, deferred: false });
+  const built = message(groups, items.filter((i) => i.selected), []);
+  assert.deepEqual([built.message.totals.shippingConfirmedGroups, built.message.totals.shippingUnconfirmedGroups], [0, 4]);
+  assert.match(built.text, /3,000원 \(확인 전\)/);
+  assert.match(built.text, /배송: 무료 \(확인 전\)/);
 });
 
-test('a user confirmation always wins, and a stale user confirmation is not replaced', () => {
-  const groups = [group('g1'), group('g2')];
-  const items = [item('a', { shippingGroupId: 'g1' }), item('b', { shippingGroupId: 'g2' })];
-  const user = confirmShippingFee(groups, items, [], { groupId: 'g1', fee: 2500, confirmedAt: AT });
-  let result = deriveCartShipping(groups, items, user.confirmations);
-  assert.deepEqual(statusOf(groups, result), { g1: ['confirmed', 2500], g2: ['confirmed', 3000] });
-  assert.deepEqual(result.autoGroupIds, ['g2']);
-  // 사용자가 확정한 뒤 수량이 바뀌면 다시 확인해야 하며, 자동 값으로 덮지 않는다.
-  const changed = items.map((i) => (i.id === 'a' ? { ...i, quantity: 2, calculatedAmount: 8000 } : i));
-  result = deriveCartShipping(groups, changed, user.confirmations);
-  assert.equal(statusOf(groups, result).g1[0], 'stale');
-  assert.deepEqual(result.pending, [{ groupId: 'g1', itemIds: ['a'], reason: 'user-recheck' }]);
-});
-
-test('auto fees follow selection, quantity and budget changes because they are derived each time', () => {
-  const groups = [group('g', { displayedFee: 3000, expectedFee: null, freeShippingThreshold: 10000 })];
-  let items = [item('a', { shippingGroupId: 'g' }), item('b', { shippingGroupId: 'g' })];
-  assert.deepEqual(statusOf(groups, deriveCartShipping(groups, items, [])).g, ['confirmed', 3000]);
-  items = items.map((i) => (i.id === 'a' ? { ...i, quantity: 2, calculatedAmount: 8000 } : i));
-  assert.deepEqual(statusOf(groups, deriveCartShipping(groups, items, [])).g, ['confirmed', 0]);
-  const budgeted = assignBudget(items, ['a', 'b'], { id: 'b-a', name: '학교운영비' });
-  assert.equal(budgeted.ok, true);
-  const result = deriveCartShipping(groups, budgeted.items, []);
-  assert.deepEqual(statusOf(groups, result).g, ['confirmed', 0]);
-  // 묶음의 일부를 빼면 표시 금액을 자동 확정하지 않는다(2026-11-25 결정).
-  items = items.map((i) => (i.id === 'b' ? { ...i, selected: false } : i));
-  const partial = deriveCartShipping(groups, items, []);
-  assert.deepEqual(statusOf(groups, partial).g, ['unconfirmed', null]);
-  assert.deepEqual(partial.pending, [{ groupId: 'g', itemIds: ['a'], reason: 'partial-group' }]);
-});
-
-test('a single budget is charged automatically; several budgets still need a decision', () => {
+test('사람이 확인한 배송비만 확정되고, 이후 수량이 바뀌면 다시 확인한다', () => {
   const groups = [group('g')];
-  const one = [item('a', { shippingGroupId: 'g', budgetId: 'b-a', budgetName: '학교운영비' }), item('b', { shippingGroupId: 'g', budgetId: 'b-a', budgetName: '학교운영비' })];
-  const result = deriveCartShipping(groups, one, []);
-  assert.equal(result.confirmations[0].budgetId, 'b-a');
-  const two = [one[0], { ...one[1], budgetId: 'b-b', budgetName: '교육활동비' }];
-  const mixed = deriveCartShipping(groups, two, []);
-  assert.equal(statusOf(groups, mixed).g[0], 'needs-budget');
-  assert.deepEqual(mixed.pending, [{ groupId: 'g', itemIds: ['a', 'b'], reason: 'needs-budget' }]);
+  const items = [item('a', { shippingGroupId: 'g' })];
+  const confirmations = confirm(groups, items, [], 'g', 3000);
+  assert.deepEqual(listShippingPending(groups, items, confirmations), []);
+  assert.equal(message(groups, items, confirmations).message.totals.shippingConfirmed, 3000);
+  const changed = [item('a', { shippingGroupId: 'g', quantity: 2, calculatedAmount: 8000 })];
+  assert.deepEqual(brief(listShippingPending(groups, changed, confirmations)), [['g', 'user-recheck', 3000]]);
 });
 
-test('nothing is guessed when the cart did not show a usable fee', () => {
+test('묶음 없는 무료배송은 사람이 확인해야 확정되고 해제할 수 있다', () => {
+  const items = [free('a'), free('b'), item('x')];
+  const done = setFreeShippingConfirmed(items, ['a', 'b'], true);
+  assert.equal(done.ok, true);
+  assert.deepEqual(done.items.map((i) => i.shippingFeeConfirmed), [true, true, false]);
+  assert.deepEqual(brief(listShippingPending([], done.items, [])), [['x', 'no-shipping-info', null]]);
+  assert.equal(items[0].shippingFeeConfirmed, false);
+  const undone = setFreeShippingConfirmed(done.items, ['a'], false);
+  assert.deepEqual(undone.items.map((i) => i.shippingFeeConfirmed), [false, true, false]);
+  assert.equal(setFreeShippingConfirmed(items, [], true).code, 'no-items');
+  assert.equal(setFreeShippingConfirmed(items, ['zz'], true).code, 'item-not-found');
+  assert.equal(setFreeShippingConfirmed(items, ['a', 'x'], true).code, 'not-free');
+  assert.equal(setFreeShippingConfirmed([free('g', { shippingGroupId: 'gg' })], ['g'], true).code, 'not-free');
+});
+
+test('모르면 담당자에게 맡길 수 있고, 확정 합계에는 넣지 않으며 내용이 바뀌면 풀린다', () => {
+  const groups = [group('g')];
+  const items = [item('a', { shippingGroupId: 'g' }), free('f')];
+  const first = deferShipping(groups, items, [], [], 'g');
+  assert.equal(first.ok, true);
+  const second = deferShipping(groups, items, [], first.deferrals, 'f');
+  const pending = listShippingPending(groups, items, [], second.deferrals);
+  assert.deepEqual(pending.map((p) => [p.key, p.reason, p.deferred]), [['g', 'confirm', true], ['f', 'confirm', true]]);
+  assert.equal(message(groups, items, []).message.totals.shippingConfirmedGroups, 0);
+  const changed = [item('a', { shippingGroupId: 'g', quantity: 3, calculatedAmount: 12000 }), free('f', { quantity: 2 })];
+  assert.deepEqual(listShippingPending(groups, changed, [], second.deferrals).map((p) => p.deferred), [false, false]);
+  const cleared = clearShippingDeferral(second.deferrals, 'g');
+  assert.deepEqual(listShippingPending(groups, items, [], cleared).map((p) => p.deferred), [false, true]);
+  // 다시 맡기면 기록이 중복되지 않는다. 확인할 것이 없는 대상은 거부한다.
+  assert.equal(deferShipping(groups, items, [], second.deferrals, 'g').deferrals.length, 2);
+  assert.equal(deferShipping(groups, items, confirm(groups, items, [], 'g', 3000), [], 'g').code, 'not-pending');
+  assert.equal(deferShipping(groups, items, [], [], 'zz').code, 'not-pending');
+});
+
+test('묶음의 일부만 담으면 한 번에 확인하는 대상이 아니다', () => {
+  const groups = [group('g', { itemIds: ['a', 'b'], expectedFee: null, freeShippingThreshold: 3000 })];
+  assert.deepEqual(brief(listShippingPending(groups, [item('a', { shippingGroupId: 'g' })], [])), [['g', 'partial-group', 3000]]);
+});
+
+test('여러 예산에 걸친 유료 배송비는 부담 예산 선택이 필요하다', () => {
+  const groups = [group('g')];
+  const items = [item('a', { shippingGroupId: 'g' }), item('b', { shippingGroupId: 'g' })];
+  const one = assignBudget(items, ['a', 'b'], { id: 'b-a', name: '합성 예산A' }).items;
+  assert.equal(listShippingPending(groups, one, [])[0].reason, 'confirm');
+  assert.equal(confirm(groups, one, [], 'g', 3000)[0].budgetId, 'b-a');
+  const two = assignBudget(one, ['b'], { id: 'b-b', name: '합성 예산B' }).items;
+  assert.deepEqual(brief(listShippingPending(groups, two, [])), [['g', 'needs-budget', 3000]]);
+});
+
+test('표시가 없거나 판단할 수 없는 배송비는 제안값 없이 낸다', () => {
   const groups = [
     group('no-fee', { displayedFee: null, expectedFee: null }),
-    group('cond-unknown', { displayedFee: 3000, expectedFee: null, freeShippingThreshold: 100000 }),
+    group('cond-unknown', { expectedFee: null, freeShippingThreshold: 100000 }),
   ];
+  const manual = createManualShippingGroup(groups, [item('m')], { key: 'k', itemIds: ['m'] });
   const items = [
     item('n', { shippingGroupId: 'no-fee' }),
     item('c', { shippingGroupId: 'cond-unknown', calculatedAmount: null, discountedUnitPrice: null }),
+    ...manual.items,
     item('x'),
-    item('unsel', { selected: false }),
+    item('orphan', { shippingGroupId: 'gone' }),
   ];
-  const result = deriveCartShipping(groups, items, []);
-  assert.deepEqual(result.confirmations, []);
-  assert.deepEqual(result.pending, [
-    { groupId: 'no-fee', itemIds: ['n'], reason: 'no-fee' },
-    { groupId: 'cond-unknown', itemIds: ['c'], reason: 'amount-unknown' },
-    { groupId: null, itemIds: ['x'], reason: 'no-shipping-info' },
+  assert.deepEqual(brief(listShippingPending(manual.groups, items, [])), [
+    ['no-fee', 'no-fee', null], ['cond-unknown', 'amount-unknown', null], ['manual-ship:k', 'no-fee', null],
+    ['x', 'no-shipping-info', null], ['orphan', 'no-shipping-info', null],
   ]);
-  assert.equal(result.items.find((i) => i.id === 'x').shippingFeeConfirmed, false);
 });
 
-test('manual groups are never filled automatically; they wait for the user', () => {
-  const created = createManualShippingGroup([], [item('a')], { key: 'k', itemIds: ['a'] });
-  const result = deriveCartShipping(created.groups, created.items, []);
-  assert.deepEqual(result.confirmations, []);
-  assert.deepEqual(result.pending, [{ groupId: 'manual-ship:k', itemIds: ['a'], reason: 'no-fee' }]);
+test('분할한 원본은 세지 않고, 입력은 바꾸지 않는다', () => {
+  const groups = [group('g', { itemIds: ['a'] })];
+  const split = splitItemByBudget([item('a', { shippingGroupId: 'g', quantity: 2, calculatedAmount: 8000, displayedPayableAmount: 8000 })], 'a',
+    [{ budget: { id: 'b-a', name: 'A' }, quantity: 1 }, { budget: { id: 'b-a2', name: 'B' }, quantity: 1 }]);
+  const snapshot = JSON.stringify([groups, split.items]);
+  const [pending] = listShippingPending(groups, split.items, []);
+  assert.deepEqual([pending.reason, pending.itemIds], ['needs-budget', split.splitItems.map((s) => s.id)]);
+  assert.equal(JSON.stringify([groups, split.items]), snapshot);
 });
 
-test('inputs are not mutated and user confirmations are returned unchanged', () => {
-  const groups = [group('g1'), group('g2')];
-  const items = [item('a', { shippingGroupId: 'g1' }), item('b', { shippingGroupId: 'g2' }), item('f', { shippingType: 'free', displayedShippingFee: 0 })];
-  const user = confirmShippingFee(groups, items, [], { groupId: 'g1', fee: 2500, confirmedAt: AT }).confirmations;
-  const snapshot = JSON.stringify([groups, items, user]);
-  const result = deriveCartShipping(groups, items, user);
-  assert.equal(JSON.stringify([groups, items, user]), snapshot);
-  assert.deepEqual(result.confirmations[0], user[0]);
-  assert.equal(result.userConfirmations, user);
-});
-
-test('a free-shipping condition with no displayed fee is free only while the condition is met', () => {
-  const groups = [group('g', { displayedFee: null, expectedFee: null, freeShippingThreshold: 5000 })];
-  let items = [item('a', { shippingGroupId: 'g', quantity: 2, calculatedAmount: 8000 })];
-  assert.deepEqual(statusOf(groups, deriveCartShipping(groups, items, [])).g, ['confirmed', 0]);
-  items = [item('a', { shippingGroupId: 'g', quantity: 1, calculatedAmount: 4000 })];
-  const result = deriveCartShipping(groups, items, []);
-  assert.deepEqual(result.pending, [{ groupId: 'g', itemIds: ['a'], reason: 'no-fee' }]);
+test('무료 조건이 있는 묶음은 상품금액이 바뀌어도 다시 확인하고, 조건이 없으면 유지한다', () => {
+  const groups = [group('cond', { expectedFee: null, freeShippingThreshold: 5000 }), group('plain')];
+  const items = [item('a', { shippingGroupId: 'cond', calculatedAmount: 8000 }), item('b', { shippingGroupId: 'plain' })];
+  const confirmations = confirm(groups, items, confirm(groups, items, [], 'cond', 0), 'plain', 3000);
+  const deferred = deferShipping(groups, items, [], [], 'cond').deferrals;
+  const cheaper = items.map((i) => ({ ...i, discountedUnitPrice: 1000, calculatedAmount: 1000 }));
+  assert.deepEqual(brief(listShippingPending(groups, cheaper, confirmations)), [['cond', 'user-recheck', 3000]]);
+  assert.equal(listShippingPending(groups, cheaper, [], deferred)[0].deferred, false);
 });

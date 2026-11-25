@@ -25,12 +25,14 @@ test('금액 확인 체크는 상품명을 포함한 이름을 갖고 확인 가
     const open = html(priced());
     assert.match(input(open), /type="checkbox"/);
     assert.match(input(open), /aria-label="합성 도서 금액 확인"/);
-    assert.doesNotMatch(input(open), /disabled|checked/);
+    assert.doesNotMatch(input(open), /disabled|checked=/);
     assert.match(open, /상품금액 1,000원/);
+    assert.match(input(open), /data-need-focus="amount"/);
+    assert.doesNotMatch(input(html(priced({ selected: false }))), /data-need-focus/);
 
     const checked = html(priced({ userVerified: true }));
     assert.match(input(checked), /checked/);
-    assert.doesNotMatch(input(checked), /disabled/);
+    assert.doesNotMatch(input(checked), /disabled|data-need-focus/);
 
     const empty = html(createManualItem('yes24', '합성 금액 없음'));
     assert.match(input(empty), /disabled/);

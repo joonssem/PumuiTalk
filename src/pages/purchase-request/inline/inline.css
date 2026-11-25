@@ -11,46 +11,51 @@
 .inline-field input{min-height:44px;border:1px solid #78879c;border-radius:8px;padding:0 10px;background:#fff;color:#283748;min-width:0}
 .inline-budget .text-button,.inline-shipping .text-button{min-height:44px;padding:0 12px;border:1px solid #78879c;border-radius:9px;background:#fff;color:#3657b8;font-weight:700;font-size:.85rem}
 .inline-budget .text-button:hover,.inline-shipping .text-button:hover{background:#f4f7ff}
-.inline-shipping .text-button.danger{color:#8a3d4a}
 .inline-split{flex-basis:100%;min-width:0}
 .inline-shipping{margin-top:10px;display:grid;gap:8px;min-width:0}
 .inline-shipping-row{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
 .inline-chip{display:inline-flex;align-items:center;border-radius:999px;padding:3px 10px;font-size:.76rem;font-weight:800;background:#eefaf3;color:#1e6a43}
 .inline-chip[data-attention=true]{background:#fff8e8;color:#805b16}
 .inline-note{margin:0;font-size:.82rem;color:#5b6878;line-height:1.55}
-.inline-error{margin:0;padding:8px 10px;border-radius:8px;background:#fff4ef;color:#9d422c;font-size:.84rem;font-weight:700}
-.inline-shipping-body{border:1px solid #e5eaf1;border-radius:10px;background:#fbfcfe;padding:12px;min-width:0}
-.inline-shipping-body h3{margin:0 0 8px;font-size:.95rem}
-.inline-shipping-body button,.inline-shipping-body input,.inline-shipping-body select{min-height:44px}
-.inline-shipping-body input,.inline-shipping-body select{border:1px solid #78879c;border-radius:8px;padding:0 10px;max-width:100%}
-.inline-shipping-body label{display:grid;gap:5px;font-size:.82rem;font-weight:700;color:#59697a;margin-top:8px}
-.inline-shipping p[tabindex="-1"]:focus{outline:none}
-.inline-shipping p[tabindex="-1"]:focus-visible{outline:3px solid #2a47b8;outline-offset:2px}
 @media(max-width:640px){
   .input-progress button,.inline-budget .text-button,.inline-shipping .text-button{width:100%}
-  .inline-shipping-body{padding:10px}
 }
 .advanced-setup>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:800}
 .advanced-setup[open]>summary{margin-bottom:12px}
-.inline-shipping-body article{display:grid;gap:8px}
-.inline-shipping-body p{margin:0;font-size:.85rem;line-height:1.5;overflow-wrap:anywhere}
-.inline-shipping-body button{border:1px solid #78879c;border-radius:9px;background:#fff;color:#3657b8;font-weight:700;padding:0 14px;cursor:pointer;justify-self:start}
-.inline-shipping-body button[aria-label$="배송비 확정"]{background:#385dd6;border-color:#385dd6;color:#fff}
-.inline-shipping-body [role=alert]{padding:8px 10px;border-radius:8px;background:#fff4ef;color:#9d422c;font-weight:700}
-@media(max-width:640px){.inline-shipping-body button{width:100%;justify-self:stretch}}
 
-/* 배송비 한눈에 보기 */
-.ship-summary{margin:12px 0;border:1px solid #e5eaf1;border-radius:12px;background:#fff;padding:12px 14px;min-width:0}
-.ship-summary h3{margin:0 0 8px;font-size:.98rem;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}
-.ship-summary-count{font-size:.8rem;font-weight:700;color:#805b16}
-.ship-summary table{width:100%;border-collapse:collapse}
-.ship-summary th{font-size:.76rem;font-weight:800;color:#5b6878;text-align:left;padding:6px 8px;border-bottom:1px solid #e5eaf1}
-.ship-summary td{padding:8px;border-bottom:1px solid #eef1f5;vertical-align:top;font-size:.88rem;overflow-wrap:anywhere}
-.ship-summary tr:last-child td{border-bottom:0}
-.ship-summary tr[data-status]:not([data-status="confirmed"]) td{background:#fffcf3}
-.ship-summary-sub{display:block;font-size:.76rem;color:#5b6878;margin-top:2px}
-.ship-summary-go{width:92px}
-.ship-summary .text-button{min-height:44px;min-width:60px;padding:0 12px;border:1px solid #78879c;border-radius:9px;background:#fff;color:#3657b8;font-weight:700;font-size:.85rem}
+/* 배송비 확인 카드 */
+.ship-check{min-width:0}
+.ship-check h2:focus-visible,.ship-card:focus{outline:3px solid #2a47b8;outline-offset:2px}
+.ship-count{font-weight:700}
+.ship-card{margin-top:14px;border:1px solid #d5dce7;border-radius:12px;padding:14px;display:grid;gap:10px;min-width:0}
+.ship-card[data-shipping-state="pending"]{border-color:#c9a24d;background:#fffdf7}
+.ship-card-head{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between}
+.ship-card h3{margin:0;font-size:.98rem;overflow-wrap:anywhere}
+.ship-card p{margin:0;font-size:.86rem;line-height:1.55;overflow-wrap:anywhere}
+.ship-card .ship-reason,.ship-card .ship-deferred{color:#27364a;font-weight:700}
+.ship-card .ship-done{color:#1e6a43;font-weight:800}
+.ship-evidence{margin:0;display:grid;gap:4px;padding:10px 12px;border-radius:8px;background:#f3f6fa;font-size:.84rem}
+.ship-evidence>div{display:grid;grid-template-columns:9.5em minmax(0,1fr);gap:8px}
+.ship-evidence dt{color:#5b6878;font-weight:700}
+.ship-evidence dd{margin:0;overflow-wrap:anywhere}
+.ship-actions{display:flex;flex-wrap:wrap;gap:8px}
+.ship-card button{min-height:44px;padding:0 14px;border:1px solid #78879c;border-radius:9px;background:#fff;color:#3657b8;font-weight:700;font-size:.86rem;cursor:pointer}
+.ship-card button.ship-primary{background:#385dd6;border-color:#385dd6;color:#fff}
+.ship-form{display:grid;gap:10px;justify-items:start}
+.ship-form fieldset{border:1px solid #d5dce7;border-radius:8px;padding:6px 12px 10px;margin:0;justify-self:stretch;min-width:0}
+.ship-form legend{font-size:.8rem;font-weight:800;color:#59697a;padding:0 4px}
+.ship-option{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;min-height:44px;font-size:.88rem}
+.ship-option label{display:inline-flex;gap:8px;align-items:center;min-height:44px}
+.ship-option input[type="radio"]{width:18px;height:18px;margin:0;accent-color:#385dd6}
+.ship-option input[type="text"],.ship-budget select{min-height:44px;border:1px solid #78879c;border-radius:8px;padding:0 10px;max-width:100%;background:#fff;color:#283748}
+.ship-option input[type="text"]{width:10em}
+.ship-budget{display:grid;gap:5px;font-size:.82rem;font-weight:700;color:#59697a;max-width:100%}
+.ship-card .ship-error{padding:8px 10px;border-radius:8px;background:#fff4ef;color:#9d422c;font-weight:700}
+@media(max-width:640px){
+  .ship-actions button,.ship-form button{width:100%}
+  .ship-form{justify-items:stretch}
+  .ship-evidence>div{grid-template-columns:1fr;gap:0}
+}
 
 /* 진행 단계: 넓은 화면은 왼쪽 고정, 그보다 좁으면 위에 붙는 접이식 한 줄 */
 .step-rail{position:sticky;top:16px;align-self:start;min-width:0}
@@ -76,17 +81,6 @@
 @media(max-width:1000px){
   .columns.with-steps{grid-template-columns:1fr}
 }
-@media(max-width:640px){
-  .ship-summary{padding:10px}
-  .ship-summary table,.ship-summary tbody,.ship-summary tr,.ship-summary td{display:block}
-  .ship-summary thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
-  .ship-summary tr{padding:10px 0;border-bottom:1px solid #eef1f5}
-  .ship-summary tr:last-child{border-bottom:0}
-  .ship-summary td{border:0;padding:2px 0}
-  .ship-summary td[data-l]::before{content:attr(data-l) " ";font-size:.74rem;font-weight:800;color:#5b6878}
-  .ship-summary-go{width:auto}
-  .ship-summary .text-button{width:100%;margin-top:6px}
-}
 @media(prefers-reduced-motion:reduce){.step-rail-item{transition:none}}
 
 /* 맨 아래 완성된 품의 메시지, 요청 정보 */
@@ -96,3 +90,16 @@
 .request-info .field{margin:12px 0 8px}
 .request-info p{margin:8px 0 0}
 @media(max-width:640px){.final-message .primary{width:100%}}
+
+/* 사용법 안내, 보내기 전 확인 */
+.usage-guide{margin-bottom:20px;padding:14px 20px}
+.usage-guide>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:800}
+.usage-guide>summary::before{content:"▸";margin-right:8px}
+.usage-guide[open]>summary::before{content:"▾"}
+.usage-guide ol{margin:8px 0 4px;padding-left:22px;line-height:1.8;font-size:.9rem}
+.send-check{margin:0 0 12px;padding:12px 14px;border:2px solid #c9a24d;border-radius:12px;background:#fffdf7}
+.send-check[data-clear="true"]{border-color:#8cc7a6;background:#f4fbf7}
+.send-check h3{margin:0 0 4px;font-size:.98rem}
+.send-check p{margin:4px 0 0}
+.send-check ul{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px 14px}
+.send-check a{display:inline-flex;align-items:center;min-height:44px;color:#2a47b8;font-weight:700}

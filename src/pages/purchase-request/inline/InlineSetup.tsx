@@ -1,12 +1,9 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
-import type { PurchaseItem, ShippingGroup } from '../../../parsers/types.ts';
-import { isManualShippingGroup } from '../../../domain/shipping/index.ts';
-import type { ShippingReview } from '../../../domain/shipping/index.ts';
+import React, { useEffect, useId, useState } from 'react';
+import type { PurchaseItem } from '../../../parsers/types.ts';
 import { SplitEditor } from '../budget/BudgetControls.tsx';
 import type { BudgetChoice, BudgetControlsProps } from '../budget/BudgetControls.tsx';
-import { ShippingControls } from '../shipping/ShippingControls.tsx';
-import { pendingReasonText, pendingText, sameSellerUngrouped } from './inline-state.ts';
-import type { ShippingState, StepInfo, SummaryRow } from './inline-state.ts';
+import type { ShippingCard } from '../shipping/shipping-cards.ts';
+import type { PendingCounts, StepInfo } from './inline-state.ts';
 import './inline.css';
 
 /** 품목 카드 안에서 예산을 입력하고 수량을 나눈다. 일괄·상세 컨트롤과 같은 콜백을 쓴다. */
@@ -35,7 +32,7 @@ export function InlineBudget({ item, recentBudgets, favoriteBudgets, onAssignBud
     <div className="inline-field">
       <label htmlFor={id}>예산</label>
       <input id={id} aria-label={`${item.productName} 예산`} list={listId} value={text} placeholder="예산명 입력 또는 선택"
-        data-need-focus={item.budgetId === null && !split ? 'budget' : undefined}
+        data-need-focus={item.selected && item.budgetId === null && !split ? 'budget' : undefined}
         onChange={event => setText(event.target.value)} onBlur={commit}
         onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); commit(); } }} />
       <datalist id={listId}>{choices.map((choice, index) => <option key={`${choice.id ?? choice.name}-${index}`} value={choice.name} />)}</datalist>
@@ -49,165 +46,101 @@ export function InlineBudget({ item, recentBudgets, favoriteBudgets, onAssignBud
   </div>;
 }
 
-type CreateResult = { ok: true; groupId: string } | { ok: false; message: string };
-type ConfirmResult = { ok: true } | { ok: false; message: string };
+/** 처음으로 찾은 대상으로 이동해 초점을 준다. 앞의 선택자를 먼저 찾는다. */
+function jumpTo(selectors: readonly string[]): HTMLElement | null {
+  for (const selector of selectors) {
+    const target = document.querySelector<HTMLElement>(selector);
+    if (!target) continue;
+    target.scrollIntoView({ block: 'center' });
+    target.focus();
+    return target;
+  }
+  return null;
+}
+
+const targets = {
+  budget: ['#purchase-items [data-need-focus="budget"]'],
+  amount: ['#purchase-items [data-need-focus="amount"]'],
+  shipping: ['#shipping-check [data-need-focus="shipping"]'],
+  deferred: ['#shipping-check [data-shipping-state="deferred"]'],
+};
 
 const won = (value: number) => `${value.toLocaleString('ko-KR')}원`;
 
-/**
- * 품목 카드 안 배송비. 장바구니 표시값으로 자동 입력된 곳은 한 줄로만 보여 주고,
- * 사용자가 입력해야 하는 곳(pending)만 강조한다. 사용자가 확정한 값은 항상 자동 값보다 우선한다.
- */
-export function InlineShipping({ item, items, groups, rawGroups, review, state, onCreate, onRemove, onConfirm, onClear }: {
-  item: PurchaseItem;
-  items: readonly PurchaseItem[];
-  /** 확정이 반영된 그룹(자동 확정 포함). 상태 표시에 쓴다. */
-  groups: readonly ShippingGroup[];
-  /** 확정이 반영되지 않은 원래 그룹. 수정 입력 카드에 쓴다. */
-  rawGroups: readonly ShippingGroup[];
-  review: ShippingReview;
-  state: ShippingState;
-  onCreate: (itemIds: readonly string[]) => CreateResult;
-  onRemove: (groupId: string) => void;
-  onConfirm: (groupId: string, fee: number, budgetId: string | null) => ConfirmResult;
-  /** 사용자 확정 기록을 지워 자동 값으로 되돌린다. */
-  onClear: (groupId: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [error, setError] = useState('');
-  const box = useRef<HTMLDivElement>(null);
-  const focusFee = useRef(false);
-  useEffect(() => {
-    if (open && focusFee.current) {
-      focusFee.current = false;
-      box.current?.querySelector<HTMLInputElement>('input')?.focus();
-    }
-  }, [open]);
-  const group = item.shippingGroupId === null ? undefined : groups.find(entry => entry.id === item.shippingGroupId);
-  const rawGroup = item.shippingGroupId === null ? undefined : rawGroups.find(entry => entry.id === item.shippingGroupId);
-  const groupReview = group ? review.groups.find(entry => entry.groupId === group.id) : undefined;
-
-  const create = (itemIds: readonly string[]) => {
-    const result = onCreate(itemIds);
-    if (!result.ok) { setError(result.message); return; }
-    setError('');
-    focusFee.current = true;
-    setOpen(true);
+/** 품목 카드의 배송비 상태 한 줄. 확인은 아래 '배송비 확인'에서 한다. */
+export function ItemShipping({ item, cards }: { item: PurchaseItem; cards: readonly ShippingCard[] }) {
+  const card = item.selected ? cards.find(entry => entry.itemIds.includes(item.id)) : undefined;
+  if (!card) return null;
+  const status = card.itemStates[item.id];
+  const chip = status === 'confirmed' ? `✓ 직접 확인함 · ${won(card.confirmedFee ?? 0)}`
+    : status === 'deferred' ? '담당자에게 맡김'
+      : card.reason === 'user-recheck' ? '▲ 배송비 다시 확인' : '▲ 배송비 확인 전';
+  const action = status === 'pending' ? '배송비 확인하러 가기' : '배송비 보기';
+  const jump = () => {
+    const target = [...document.querySelectorAll<HTMLElement>('#shipping-check [data-shipping-card]')]
+      .find(element => element.dataset.shippingCard === card.key);
+    target?.scrollIntoView({ block: 'center' });
+    target?.focus();
   };
-
-  if (!group || !rawGroup) {
-    if (item.shippingGroupId !== null) return <div className="inline-shipping"><p className="inline-note">배송 그룹을 찾을 수 없어 배송비를 입력할 수 없습니다.</p></div>;
-    if (state.autoFreeItems.has(item.id)) {
-      return <div className="inline-shipping">
-        <div className="inline-shipping-row"><span className="inline-chip">✓ 장바구니 표시 무료배송 · 자동 0원</span>
-          <button type="button" className="text-button" data-shipping-key={item.id} aria-label={`${item.productName} 배송비 수정`} onClick={() => create([item.id])}>수정</button></div>
-        {error && <p className="inline-error" role="alert">{error}</p>}
-      </div>;
-    }
-    if (item.parentItemId !== null) {
-      return <div className="inline-shipping"><p className="inline-note" data-need-focus="shipping" data-shipping-key={item.id} tabIndex={-1}>수량 분할된 품목은 배송비를 따로 입력할 수 없습니다. 분할을 해제하고 배송비를 먼저 입력한 뒤 다시 나눠 주세요.</p></div>;
-    }
-    const peers = sameSellerUngrouped(items, item);
-    return <div className="inline-shipping">
-      <div className="inline-shipping-row"><span className="inline-chip" data-attention="true">▲ {pendingReasonText['no-shipping-info']}</span>
-        <button type="button" className="text-button" data-shipping-key={item.id} data-need-focus="shipping"
-          aria-label={peers.length > 1 ? `${item.productName} 이 품목만 배송비 입력` : `${item.productName} 배송비 입력`}
-          onClick={() => create([item.id])}>{peers.length > 1 ? '이 품목만 배송비 입력' : '배송비 입력'}</button>
-        {peers.length > 1 && <button type="button" className="text-button" aria-label={`${item.productName} 같은 업체 ${peers.length}개 묶어 배송비 입력`}
-          onClick={() => create(peers.map(peer => peer.id))}>같은 업체 {peers.length}개 묶어 배송비 입력</button>}
-      </div>
-      {error && <p className="inline-error" role="alert">{error}</p>}
-    </div>;
-  }
-
-  const reason = state.pendingByGroup.get(group.id);
-  const confirmed = groupReview?.status === 'confirmed';
-  const auto = confirmed && state.autoGroups.has(group.id) && !state.userGroups.has(group.id);
-  const user = confirmed && state.userGroups.has(group.id);
-  const fee = groupReview?.confirmedFee;
-  const manual = isManualShippingGroup(group);
-  let chip = '▲ 배송비 확인 필요';
-  if (auto) chip = fee === 0 ? '✓ 장바구니 표시 무료배송 · 자동 0원' : `✓ 장바구니 표시 ${won(fee ?? 0)} 자동 입력`;
-  else if (user) chip = `✓ 배송비 확정 ${won(fee ?? 0)}`;
-  else if (reason) chip = `▲ ${pendingText(rawGroup, reason)}`;
-  const needsInput = !confirmed;
-  return <div className="inline-shipping">
-    <div className="inline-shipping-row">
-      <span className="inline-chip" data-attention={needsInput}>{chip}</span>
-      <button type="button" className="text-button" aria-expanded={open} aria-label={`${item.productName} 배송비 ${needsInput ? '입력' : '수정'}`}
-        data-shipping-key={group.id} data-need-focus={needsInput ? 'shipping' : undefined}
-        onClick={() => { focusFee.current = !open; setOpen(value => !value); }}>{open ? '배송비 닫기' : needsInput ? '배송비 입력' : '수정'}</button>
-      {user && !manual && <button type="button" className="text-button" aria-label={`${item.productName} 배송비를 자동 값으로 되돌리기`}
-        onClick={() => { setOpen(false); onClear(group.id); }}>자동 값으로 되돌리기</button>}
-      {manual && <button type="button" className="text-button danger" aria-label={`${item.productName} 직접 입력 배송 그룹 해제`}
-        onClick={() => { setOpen(false); onRemove(group.id); }}>직접 입력 배송 그룹 해제</button>}
-      {group.itemIds.length > 1 && <span className="inline-note">{group.itemIds.length}개 품목 묶음</span>}
-    </div>
-    {open && <div ref={box} className="inline-shipping-body">
-      <ShippingControls inline groups={[rawGroup]} items={items} onConfirm={onConfirm} onClear={onClear} />
-    </div>}
-  </div>;
+  return <div className="inline-shipping"><div className="inline-shipping-row">
+    <span className="inline-chip" data-attention={status !== 'confirmed'}>{chip}</span>
+    <button type="button" className="text-button" aria-label={`${item.productName} ${action}`} onClick={jump}>{action}</button>
+    {card.itemIds.length > 1 && <span className="inline-note">{card.itemIds.length}개 품목 묶음</span>}
+  </div></div>;
 }
 
-/** 목록 위에서 입력이 필요한 항목 수를 알려 주고 다음 칸으로 이동시킨다. */
-export function InputProgress({ budgetCount, shippingCount }: { budgetCount: number; shippingCount: number }) {
+/** 목록 위에서 남은 입력과 확인을 나눠 알려 주고 다음 칸으로 이동시킨다. */
+export function InputProgress({ counts }: { counts: PendingCounts }) {
   const [message, setMessage] = useState('');
-  const total = budgetCount + shippingCount;
+  // 남은 건수가 바뀌면 이전 이동 안내는 지운다.
+  useEffect(() => setMessage(''), [counts.input, counts.unchecked, counts.deferred]);
   const next = () => {
-    const target = document.querySelector<HTMLElement>('#purchase-items [data-need-focus]');
-    if (!target) { setMessage('이동할 입력 칸이 없습니다.'); return; }
-    target.scrollIntoView({ block: 'center' });
-    target.focus();
-    const label = target.getAttribute('aria-label') ?? target.textContent?.trim().slice(0, 30) ?? '입력 칸';
-    setMessage(`다음 입력 칸: ${label}`);
+    // 안내 순서대로 예산, 상품금액, 배송비를 찾는다.
+    const target = jumpTo([...targets.budget, ...targets.amount, ...targets.shipping]);
+    if (!target) { setMessage('이동할 칸이 없습니다. 목록의 검색어와 필터를 확인해 주세요.'); return; }
+    const label = target.getAttribute('aria-label') ?? target.querySelector('h3')?.textContent ?? '입력 칸';
+    setMessage(`다음 항목: ${label}`);
   };
-  return <section className="input-progress" aria-label="입력 필요 항목 요약">
-    {total === 0
-      ? <strong>입력이 모두 끝났습니다</strong>
-      : <><strong>입력 필요 {total}건</strong>
-        <span>예산 미지정 {budgetCount}개 · 배송비 입력 필요 {shippingCount}곳</span>
-        <button type="button" className="secondary" onClick={next}>다음 입력 필요 항목으로</button></>}
+  const deferred = counts.deferred > 0 && <span>담당자에게 맡김 {counts.deferred}곳</span>;
+  return <section className="input-progress" aria-label="입력과 확인 요약">
+    {counts.input + counts.unchecked === 0
+      ? <><strong>입력과 확인이 모두 끝났어요</strong>{deferred}</>
+      : <><strong>입력 필요 {counts.input}건</strong><strong>확인 전 {counts.unchecked}건</strong>
+        <span>예산 미지정 {counts.budgetItemIds.length}개 · 상품금액 {counts.amountItemIds.length}개 · 배송비 {counts.shippingKeys.length}곳</span>
+        {deferred}
+        <button type="button" className="secondary" onClick={next}>다음 항목으로</button></>}
     <p className="input-progress-status" role="status">{message}</p>
   </section>;
 }
 
-const summaryMark: Record<SummaryRow['status'], string> = { auto: '✓', confirmed: '✓', 'needs-input': '▲', 'needs-budget': '▲', stale: '▲' };
-
-/** 담아둔 품목의 배송비를 업체·그룹 단위로 한눈에 보여 준다. 표시값과 확정값을 문구로 구분한다. */
-export function ShippingSummary({ rows }: { rows: readonly SummaryRow[] }) {
+/** 복사 버튼 위의 남은 항목 요약. 남아 있어도 복사는 막지 않는다. */
+export function SendCheck({ counts }: { counts: PendingCounts }) {
   const headingId = useId();
-  const jump = (key: string) => {
-    const target = document.querySelector<HTMLElement>(`#purchase-items [data-shipping-key="${key}"]`);
-    if (!target) return;
-    target.scrollIntoView({ block: 'center' });
-    target.focus();
-  };
-  if (rows.length === 0) return null;
-  const open = rows.filter(row => row.status !== 'confirmed' && row.status !== 'auto').length;
-  return <section className="ship-summary" aria-labelledby={headingId}>
-    <h3 id={headingId}>배송비 한눈에 보기 <span className="ship-summary-count">{open > 0 ? `입력 필요 ${open}곳` : '모두 입력됨'}</span></h3>
-    <table>
-      <caption className="sr-only">선택한 품목의 업체별 배송비 상태</caption>
-      <thead><tr><th scope="col">업체</th><th scope="col">품목</th><th scope="col">장바구니 표시</th><th scope="col">확인 상태</th><th scope="col"><span className="sr-only">이동</span></th></tr></thead>
-      <tbody>{rows.map(row => <tr key={row.key} data-status={row.status}>
-        <td data-l="업체"><strong>{row.seller ?? '판매업체 미확인'}</strong><span className="ship-summary-sub">{row.shopName}</span></td>
-        <td data-l="품목">{row.itemCount}개</td>
-        <td data-l="장바구니 표시">{row.display}</td>
-        <td data-l="확인 상태"><span className="inline-chip" data-attention={row.status !== 'confirmed' && row.status !== 'auto'}>{summaryMark[row.status]} {row.statusText}</span></td>
-        <td className="ship-summary-go"><button type="button" className="text-button" aria-label={`${row.seller ?? '판매업체 미확인'} 배송비 입력으로 이동`} onClick={() => jump(row.key)}>{row.status === 'confirmed' || row.status === 'auto' ? '수정' : '입력'}</button></td>
-      </tr>)}</tbody>
-    </table>
+  const link = (count: number, text: string, anchor: string, selectors: readonly string[]) => count > 0
+    && <li><a href={`#${anchor}`} onClick={event => { event.preventDefault(); jumpTo([...selectors, `#${anchor} h2`]); }}>{text}</a></li>;
+  const clear = counts.input + counts.unchecked === 0;
+  return <section className="send-check" data-clear={clear && counts.deferred === 0} aria-labelledby={headingId}>
+    <h3 id={headingId}>보내기 전 확인</h3>
+    {clear && <p>입력과 확인이 모두 끝났어요.</p>}
+    {counts.unchecked > 0 && <p>확인 전 {counts.unchecked}건이 있어요. 그대로 보내도 담당자가 알 수 있어요.</p>}
+    {counts.input > 0 && <p>입력 필요 {counts.input}건이 있어요. 그대로 보내면 예산이 '미지정'으로 표시돼요.</p>}
+    {counts.input + counts.unchecked + counts.deferred > 0 && <ul>
+      {link(counts.budgetItemIds.length, `예산 미지정 ${counts.budgetItemIds.length}개`, 'purchase-items', targets.budget)}
+      {link(counts.amountItemIds.length, `상품금액 확인 전 ${counts.amountItemIds.length}개`, 'purchase-items', targets.amount)}
+      {link(counts.shippingKeys.length, `배송비 확인 전 ${counts.shippingKeys.length}곳`, 'shipping-check', targets.shipping)}
+      {link(counts.deferred, `담당자에게 맡긴 배송비 ${counts.deferred}곳`, 'shipping-check', targets.deferred)}
+    </ul>}
   </section>;
 }
 
 const stepMark: Record<StepInfo['status'], string> = { done: '✓', current: '●', todo: '○' };
-const stepTarget = (id: StepInfo['id']): string => ({
-  import: '#cart-input',
-  add: '#analysis-results h2, #purchase-items h2',
-  budget: '#purchase-items [data-need-focus="budget"], #purchase-items h2',
-  shipping: '#purchase-items [data-need-focus="shipping"], #purchase-items h2',
-  copy: '#message-text',
-})[id];
+const stepTargets: Record<StepInfo['id'], readonly string[]> = {
+  import: ['#cart-input'],
+  add: ['#analysis-results h2', '#purchase-items h2'],
+  budget: [...targets.budget, '#purchase-items h2'],
+  check: [...targets.amount, ...targets.shipping, '#shipping-check h2', '#purchase-items h2'],
+  copy: ['#message-text'],
+};
 
 /** 스크롤해도 따라오는 진행 단계. 단계를 누르면 해당 위치로 이동한다. 좁은 화면에서는 현재 단계 한 줄로 접힌다. */
 export function StepRail({ steps }: { steps: readonly StepInfo[] }) {
@@ -216,11 +149,7 @@ export function StepRail({ steps }: { steps: readonly StepInfo[] }) {
   const currentIndex = steps.findIndex(step => step.status === 'current');
   const current = steps[currentIndex === -1 ? steps.length - 1 : currentIndex];
   const go = (id: StepInfo['id']) => {
-    const target = document.querySelector<HTMLElement>(stepTarget(id));
-    if (!target) return;
-    target.scrollIntoView({ block: 'center' });
-    target.focus();
-    setExpanded(false);
+    if (jumpTo(stepTargets[id])) setExpanded(false);
   };
   return <nav className="step-rail" aria-label="진행 단계" data-expanded={expanded}>
     <button type="button" className="step-rail-toggle" aria-expanded={expanded} aria-controls={listId} onClick={() => setExpanded(value => !value)}>

@@ -4,7 +4,7 @@ import type { createPurchaseDraftStore, PurchaseDraft } from '../../storage/purc
 type Store = Pick<ReturnType<typeof createPurchaseDraftStore>, 'load' | 'save'>;
 export type NewRequestResult = { draft: PurchaseDraft; saved: boolean; notice: string };
 
-const intro = '새 요청을 시작할까요?\n\n담아둔 품목, 구매 목적, 배송비 입력, 붙여넣은 내용과 분석 결과를 모두 비우고 새 요청번호를 만듭니다. 되돌릴 수 없습니다.\n최근·즐겨찾기 예산과 요청 부서는 유지합니다.';
+const intro = '새 요청을 시작할까요?\n\n담아둔 품목, 구매 목적, 배송비 확인 기록, 붙여넣은 내용과 분석 결과를 모두 비우고 새 요청번호를 만듭니다. 되돌릴 수 없습니다.\n최근·즐겨찾기 예산과 요청 부서는 유지합니다.';
 
 /**
  * '새 요청' 버튼. 확인을 받은 뒤 빈 새 초안을 만들어 바로 저장한다(저장하지 않으면 새로고침 때 옛 초안이 열린다).

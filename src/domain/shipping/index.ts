@@ -61,7 +61,9 @@ function membership(group: ShippingGroup, counted: readonly PurchaseItem[]): Mem
   const basis = JSON.stringify([
     group.id,
     ...[...selected].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-      .map((item) => [item.id, item.quantity, item.budgetId]),
+      // 무료 조건이 있으면 상품금액에 따라 배송비가 달라지므로 금액도 확인 근거에 넣는다.
+      .map((item) => (group.freeShippingThreshold === null ? [item.id, item.quantity, item.budgetId]
+        : [item.id, item.quantity, item.budgetId, item.calculatedAmount])),
   ]);
   // 분할 행은 원본 품목이 담긴 것으로 본다.
   const included = new Set(selected.flatMap((item) => (item.parentItemId === null ? [item.id] : [item.id, item.parentItemId])));
@@ -296,20 +298,20 @@ export function removeManualShippingGroup(
   };
 }
 
-// ---- 장바구니 표시 배송비 자동 입력 ----
-// 장바구니를 복사하면 배송비도 함께 읽히므로, 사용자가 따로 확정하지 않아도 표시된 배송비를 확정값으로 쓴다(사용자 요청).
-// 가져온 묶음의 일부만 담았으면 표시 금액이 맞지 않을 수 있어 자동 확정하지 않는다(2026-11-25 결정).
-// 저장하지 않고 매번 계산한다. 선택·수량·예산이 바뀌면 다시 계산되어 항상 현재 상태와 맞는다.
-// 사용자가 직접 확정한 값이 우선하고, 사용자가 확정한 뒤 내용이 바뀐 그룹은 자동 값으로 덮지 않고 다시 확인을 요청한다.
+// ---- 장바구니 표시 배송비 확인 ----
+// 장바구니에서 읽은 배송비는 제안값이다. 확정은 담는 사람이 한다(2026-11-25 결정).
+// 이 구간은 확인이 남은 곳과 그 이유를 매번 계산할 뿐 아무것도 확정하지 않는다.
 
-export const CART_CONFIRMED_AT = 'cart-display';
-
-export type CartShippingPendingReason =
+export type ShippingPendingReason =
+  /** 무료 조건이 없고 가져온 묶음을 모두 담았다. 제안값을 한 번에 확인할 수 있다. */
+  | 'confirm'
+  /** 무료 조건이 있어 조건 충족 여부를 사람이 확인해야 한다. */
+  | 'conditional'
   /** 장바구니에 배송비가 표시되지 않았거나 직접 만든 그룹이다. */
   | 'no-fee'
   /** 무료 조건이 있는데 품목 금액을 몰라 조건 충족 여부를 판단할 수 없다. */
   | 'amount-unknown'
-  /** 가져온 묶음의 일부만 담겨 있어 표시 배송비를 사람이 확인해야 한다. */
+  /** 가져온 묶음의 일부만 담겨 있어 표시 배송비와 다를 수 있다. */
   | 'partial-group'
   /** 유료 배송비가 여러 예산에 걸쳐 부담 예산을 정해야 한다. */
   | 'needs-budget'
@@ -318,18 +320,28 @@ export type CartShippingPendingReason =
   /** 배송 그룹도 무료 표시도 없는 품목이다. */
   | 'no-shipping-info';
 
-export type CartShippingResult = {
-  /** 사용자 확정 + 자동 확정. reviewShippingGroups·applyShippingConfirmations에 그대로 넣는다. */
-  confirmations: ShippingConfirmation[];
-  /** 그룹 없는 무료배송 품목의 shippingFeeConfirmed를 true로 바꾼 사본. 메시지 생성에 쓴다. */
-  items: PurchaseItem[];
-  /** 저장할 확정 기록. 입력으로 받은 사용자 확정 배열 그대로다(자동 확정은 저장하지 않는다). */
-  userConfirmations: readonly ShippingConfirmation[];
-  autoGroupIds: string[];
-  autoFreeItemIds: string[];
-  /** 사용자가 직접 입력·확인해야 하는 곳. groupId가 null이면 그룹 없는 품목이다. */
-  pending: { groupId: string | null; itemIds: string[]; reason: CartShippingPendingReason }[];
+/** '담당자에게 맡김' 기록. basis가 현재 내용과 다르면 효력이 없다. */
+export type ShippingDeferral = { key: string; basis: string };
+
+export type ShippingPending = {
+  /** 배송 그룹 id, 그룹이 없는 품목은 품목 id. */
+  key: string;
+  groupId: string | null;
+  itemIds: string[];
+  reason: ShippingPendingReason;
+  /** 장바구니 표시값에서 얻은 제안 배송비. null이면 제안할 값이 없다. */
+  suggestedFee: Won | null;
+  /** 담는 사람이 담당자에게 맡긴 상태. 확정이 아니다. */
+  deferred: boolean;
 };
+
+export type DeferShippingResult =
+  | { ok: true; deferrals: ShippingDeferral[] }
+  | { ok: false; code: 'not-pending'; message: string };
+
+export type SetFreeShippingResult =
+  | { ok: true; items: PurchaseItem[] }
+  | { ok: false; code: 'no-items' | 'item-not-found' | 'not-free'; message: string };
 
 function cartFee(group: ShippingGroup, selected: readonly PurchaseItem[]): { fee: Won } | { reason: 'no-fee' | 'amount-unknown' } {
   if (isManualShippingGroup(group)) return { reason: 'no-fee' };
@@ -344,54 +356,97 @@ function cartFee(group: ShippingGroup, selected: readonly PurchaseItem[]): { fee
   return fee === null ? { reason: 'no-fee' } : { fee };
 }
 
-export function deriveCartShipping(
+const isUngroupedFree = (item: PurchaseItem) =>
+  item.shippingGroupId === null && item.shippingType === 'free' && item.displayedShippingFee === 0;
+
+const itemBasis = (item: PurchaseItem) => JSON.stringify([item.id, item.quantity, item.budgetId]);
+
+function pendingWithBasis(
   groups: readonly ShippingGroup[],
   items: readonly PurchaseItem[],
-  userConfirmations: readonly ShippingConfirmation[],
-): CartShippingResult {
+  confirmations: readonly ShippingConfirmation[],
+): (Omit<ShippingPending, 'deferred'> & { basis: string })[] {
   const counted = countableItems(items);
-  const confirmations: ShippingConfirmation[] = [...userConfirmations];
-  const autoGroupIds: string[] = [];
-  const pending: CartShippingResult['pending'] = [];
+  const pending: (Omit<ShippingPending, 'deferred'> & { basis: string })[] = [];
 
   for (const group of groups) {
     const m = membership(group, counted);
     if (m.selected.length === 0) continue;
-    const ids = m.selected.map((item) => item.id);
-    const user = latestConfirmation(userConfirmations, group.id);
-    if (user) {
-      if (user.basis !== m.basis) pending.push({ groupId: group.id, itemIds: ids, reason: 'user-recheck' });
-      continue;
-    }
+    const user = latestConfirmation(confirmations, group.id);
+    if (user && user.basis === m.basis) continue;
     const decided = cartFee(group, m.selected);
-    if ('reason' in decided) { pending.push({ groupId: group.id, itemIds: ids, reason: decided.reason }); continue; }
-    if (m.partial) { pending.push({ groupId: group.id, itemIds: ids, reason: 'partial-group' }); continue; }
-    if (decided.fee > 0 && budgetCount(m) > 1) { pending.push({ groupId: group.id, itemIds: ids, reason: 'needs-budget' }); continue; }
-    confirmations.push({
-      groupId: group.id, fee: decided.fee, budgetId: decided.fee > 0 ? m.budgetIds[0] ?? null : null,
-      confirmedAt: CART_CONFIRMED_AT, basis: m.basis,
+    const computed = 'fee' in decided ? decided.fee : null;
+    let reason: ShippingPendingReason;
+    let suggestedFee = computed;
+    if (user) reason = 'user-recheck';
+    else if ('reason' in decided) reason = decided.reason;
+    else if (m.partial) {
+      // 일부만 담았으면 무료 조건을 계산하지 않고 장바구니 표시값만 참고로 보여 준다.
+      reason = 'partial-group';
+      suggestedFee = group.expectedFee ?? group.displayedFee;
+    } else if (decided.fee > 0 && budgetCount(m) > 1) reason = 'needs-budget';
+    else reason = group.freeShippingThreshold !== null ? 'conditional' : 'confirm';
+    pending.push({
+      key: group.id, groupId: group.id, itemIds: m.selected.map((item) => item.id), reason, suggestedFee, basis: m.basis,
     });
-    autoGroupIds.push(group.id);
   }
 
-  // 그룹 없는 품목(소속 그룹이 사라진 품목 포함): 무료배송 표시면 무료로 확인, 아니면 입력이 필요하다.
+  // 그룹 없는 품목(소속 그룹이 사라진 품목 포함)은 품목마다 확인한다.
   const groupIds = new Set(groups.map((group) => group.id));
-  const autoFreeItemIds: string[] = [];
-  const missing: string[] = [];
   for (const item of counted) {
     if (!item.selected || (item.shippingGroupId !== null && groupIds.has(item.shippingGroupId))) continue;
     if (item.shippingFeeConfirmed) continue;
-    if (item.shippingGroupId === null && item.shippingType === 'free' && item.displayedShippingFee === 0) autoFreeItemIds.push(item.id);
-    else missing.push(item.id);
+    const isFree = isUngroupedFree(item);
+    pending.push({
+      key: item.id, groupId: null, itemIds: [item.id], reason: isFree ? 'confirm' : 'no-shipping-info',
+      suggestedFee: isFree ? 0 : null, basis: itemBasis(item),
+    });
   }
-  if (missing.length > 0) pending.push({ groupId: null, itemIds: missing, reason: 'no-shipping-info' });
-  const free = new Set(autoFreeItemIds);
-  return {
-    confirmations,
-    items: items.map((item) => (free.has(item.id) ? { ...item, shippingFeeConfirmed: true } : item)),
-    userConfirmations,
-    autoGroupIds,
-    autoFreeItemIds,
-    pending,
-  };
+  return pending;
+}
+
+/** 담는 사람의 확인이 남은 배송비 목록. 담당자에게 맡긴 곳도 확정이 아니므로 목록에 남는다. */
+export function listShippingPending(
+  groups: readonly ShippingGroup[],
+  items: readonly PurchaseItem[],
+  confirmations: readonly ShippingConfirmation[],
+  deferrals: readonly ShippingDeferral[] = [],
+): ShippingPending[] {
+  return pendingWithBasis(groups, items, confirmations).map(({ basis, ...entry }) => ({
+    ...entry,
+    deferred: deferrals.some((d) => d.key === entry.key && d.basis === basis),
+  }));
+}
+
+/** '잘 모르겠어요. 담당자에게 맡길게요'. 확인이 남은 곳만 맡길 수 있다. */
+export function deferShipping(
+  groups: readonly ShippingGroup[],
+  items: readonly PurchaseItem[],
+  confirmations: readonly ShippingConfirmation[],
+  deferrals: readonly ShippingDeferral[],
+  key: string,
+): DeferShippingResult {
+  const target = pendingWithBasis(groups, items, confirmations).find((entry) => entry.key === key);
+  if (!target) return { ok: false, code: 'not-pending', message: '확인이 필요한 배송비가 아닙니다.' };
+  return { ok: true, deferrals: [...clearShippingDeferral(deferrals, key), { key, basis: target.basis }] };
+}
+
+export function clearShippingDeferral(deferrals: readonly ShippingDeferral[], key: string): ShippingDeferral[] {
+  return deferrals.filter((d) => d.key !== key);
+}
+
+/** 그룹 없는 장바구니 무료배송 품목의 사람 확인과 해제. 수량·선택을 바꾸면 editItem이 해제한다. */
+export function setFreeShippingConfirmed(
+  items: readonly PurchaseItem[],
+  itemIds: readonly string[],
+  confirmed: boolean,
+): SetFreeShippingResult {
+  if (itemIds.length === 0) return { ok: false, code: 'no-items', message: '확인할 품목을 골라 주세요.' };
+  const byId = new Map(items.map((item) => [item.id, item]));
+  if (itemIds.some((id) => !byId.has(id))) return { ok: false, code: 'item-not-found', message: '목록에 없는 품목입니다.' };
+  if (itemIds.some((id) => !isUngroupedFree(byId.get(id) as PurchaseItem))) {
+    return { ok: false, code: 'not-free', message: '장바구니에 무료배송으로 표시된 품목만 확인할 수 있습니다.' };
+  }
+  const chosen = new Set(itemIds);
+  return { ok: true, items: items.map((item) => (chosen.has(item.id) ? { ...item, shippingFeeConfirmed: confirmed } : item)) };
 }
