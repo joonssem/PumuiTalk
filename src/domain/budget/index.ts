@@ -147,7 +147,10 @@ export function splitItemByBudget(
     }
   } else {
     const confirmed = allocations.map((allocation) => allocation.confirmedAmount);
-    if (total === null || confirmed.some((amount) => amount === undefined)) {
+    if (total === null) {
+      return fail('amount-unconfirmed', '원본 상품금액이 미확인입니다. 구매 목록에서 먼저 단가를 입력해 주세요.', { itemIds: [itemId] });
+    }
+    if (confirmed.some((amount) => amount === undefined)) {
       return fail('amount-unconfirmed', '단가를 확정할 수 없어 금액을 배분하지 않았습니다. 분할 행별 금액을 확인해 주세요.',
         { itemIds: [itemId], needsConfirmation: true });
     }

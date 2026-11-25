@@ -171,3 +171,15 @@ test('shippingGroupsNeedingBudget flags groups whose rows carry different budget
   assert.deepEqual(shippingGroupsNeedingBudget(assigned.items, [{ id: 'g1', budgetId: 'b-a' }]), []);
   assert.deepEqual(shippingGroupsNeedingBudget(items), []);
 });
+
+test('원본 상품금액이 없으면 분할 금액 입력 대신 원본 단가 확인을 안내한다', () => {
+  const original = item('missing-total', { discountedUnitPrice: null, displayedPayableAmount: null, calculatedAmount: null, priceSource: 'unknown' });
+  const allocations = [{ budget: A, quantity: 4 }, { budget: B, quantity: 6 }];
+  for (const attempt of [allocations, allocations.map(row => ({ ...row, confirmedAmount: row.quantity * 1000 }))]) {
+    const result = splitItemByBudget([original], original.id, attempt);
+    assert.equal(result.ok, false);
+    assert.equal(result.code, 'amount-unconfirmed');
+    assert.equal(result.needsConfirmation, undefined);
+    assert.match(result.message, /구매 목록에서.*단가/);
+  }
+});
