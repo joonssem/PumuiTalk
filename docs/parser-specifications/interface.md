@@ -3,7 +3,7 @@
 아래 TypeScript는 Phase 1 구현 계약이다. 각 쇼핑몰은 동일한 입력과 반환 구조를 사용한다.
 
 ```ts
-type Shop = 'gmarket' | 'iscreammall' | 'elevenst' | 'yes24';
+type Shop = 'gmarket' | 'iscreammall' | 'elevenst' | 'yes24' | 'emart' | 'kyobo';
 type Won = number;
 type Evidence = { start: number; end: number; kind: string };
 type Warning = {

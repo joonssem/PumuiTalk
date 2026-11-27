@@ -1,6 +1,6 @@
 import type { PurchaseItem, Shop } from '../../parsers/types.ts';
 
-export const shopNames: Record<Shop, string> = { gmarket: 'G마켓', iscreammall: '아이스크림몰', elevenst: '11번가', yes24: 'YES24' };
+export const shopNames: Record<Shop, string> = { gmarket: 'G마켓', iscreammall: '아이스크림몰', elevenst: '11번가', yes24: 'YES24', emart: '이마트몰', kyobo: '교보문고' };
 export const shops = Object.keys(shopNames) as Shop[];
 const id = () => crypto.randomUUID();
 

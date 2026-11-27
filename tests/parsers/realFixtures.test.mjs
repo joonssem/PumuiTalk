@@ -11,6 +11,8 @@ const fixtures = [
   ['yes24', 'yes24-001.txt', 10],
   // 합계까지 복사한 두 번째 원본. 첫 구역의 앞부분은 복사되지 않았다. Git에 올리지 않는 경로에 둔다.
   ['yes24', 'private/yes24-002.txt', 22, 'yes24-002'],
+  // 여러 업체와 옵션 행이 섞인 2026-11-26 원본. 대화에 붙여넣은 글이라 Git에 올리지 않는다.
+  ['gmarket', 'private/gmarket-002.txt', 167, 'gmarket-002'],
 ];
 
 async function readOptional(path) {

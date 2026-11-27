@@ -63,6 +63,7 @@ test('build: confirmed, unconfirmed and unknown amounts are kept apart in totals
   assert.deepEqual(message.totals, {
     confirmed: 4000, unconfirmed: 5000, unconfirmedCount: 1, unknownCount: 1,
     shippingConfirmed: 3000, shippingConfirmedGroups: 1, shippingUnconfirmedGroups: 1,
+    shippingUnconfirmedItems: 1,
     confirmedTotal: 7000, totalWithUnconfirmed: 12000,
   });
   const [schoolBudget, eduBudget, unassigned] = message.budgets;
@@ -211,4 +212,15 @@ test('build rejects invalid input with a code instead of producing a broken mess
   assert.equal(buildPurchaseMessage({ ...base, items: [item('i1', { calculatedAmount: Number.MAX_SAFE_INTEGER }), item('i2')] }).code, 'amount-overflow');
   // 목적이 비어 있으면 기본 목적을 쓴다.
   assert.equal(buildPurchaseMessage({ ...base, purpose: '  ' }).text.split('\n')[0], '(품의) 물품 구입');
+});
+
+test('빌드 결과는 메시지 품목 번호 순서의 품목 id를 함께 돌려준다', () => {
+  const row = (id, budgetId) => item(id, { budgetId, budgetName: budgetId });
+  const result = buildPurchaseMessage({
+    purpose: '합성', requestId: 'REQ-ids', shippingGroups: [],
+    items: [row('a', '가'), row('b', '나'), row('c', '가'), row('d', null)],
+  });
+  assert.deepEqual(result.itemIds, ['a', 'c', 'b', 'd']);
+  const numbered = result.message.budgets.flatMap((budget) => budget.items);
+  assert.deepEqual(numbered.map((item) => [item.number, item.productName]), result.itemIds.map((id, i) => [i + 1, `합성 상품 ${id}`]));
 });

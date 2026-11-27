@@ -2,6 +2,7 @@
 // 순수 함수이며 입력을 바꾸지 않는다. 저장·DB·화면 상태는 다루지 않는다.
 // 자동 연결은 상품 ID·상세 URL이 유일하게 맞고 업체·옵션 충돌이 없을 때만 한다. 이름 유사성은 후보로만 쓴다.
 import type { MessageAmount, MessageItem, MessageShippingGroup } from '../../messenger/index.ts';
+import { applyPriceBasis, hasCouponPrice } from '../purchase/price-basis.ts';
 import type { ParseResult, PurchaseItem, Shop, ShippingGroup } from '../../parsers/types.ts';
 
 export type CartLink = { itemNumber: number; cartItemId: string };
@@ -151,6 +152,18 @@ function compareAmount(original: MessageAmount, current: MessageAmount): AmountC
   return { original: { ...original }, current, status: compareValues(original.value, current.value) };
 }
 
+/**
+ * 요청이 쿠폰 적용 전 가격으로 왔으면 장바구니 행도 적용 전 가격으로 맞춰 비교한다.
+ * 장바구니를 새로 분석한 행은 적용 후 가격이라, 맞추지 않으면 값이 그대로여도 차이가 된다.
+ */
+function onRequestBasis(item: MessageItem, row: PurchaseItem): PurchaseItem {
+  if (!hasCouponPrice(row)) return row;
+  const list = row.displayedOriginalAmount;
+  const sentBeforeCoupon = item.amount.value === list
+    || (item.unitPrice.value !== null && row.quantity !== null && item.unitPrice.value * row.quantity === list);
+  return sentBeforeCoupon ? applyPriceBasis([row], 'before-coupon').items[0] : row;
+}
+
 // ---- 대조 ----
 
 export function compareCart(input: CartComparisonInput): CartComparisonResult {
@@ -225,7 +238,7 @@ export function compareCart(input: CartComparisonInput): CartComparisonResult {
   // 4. 품목별 결과.
   const results: CartItemComparison[] = items.map((item) => {
     const link = linkOf.get(item.number) ?? null;
-    const row = link ? rowById.get(link.cartItemId) as PurchaseItem : null;
+    const row = link ? onRequestBasis(item, rowById.get(link.cartItemId) as PurchaseItem) : null;
     const candidates = (candidatesOf.get(item.number) ?? []).map((c) => {
       const owner = takenBy.get(c.cartItemId);
       return { ...c, conflicts: [...c.conflicts], takenBy: owner === undefined || owner === item.number ? null : owner };

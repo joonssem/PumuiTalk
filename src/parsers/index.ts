@@ -4,6 +4,8 @@ import { gmarketParser } from './gmarket.ts';
 import { iscreammallParser } from './iscreammall.ts';
 import { normalizeInput } from './normalize.ts';
 import { yes24Parser } from './yes24.ts';
+import { emartParser } from './emart.ts';
+import { kyoboParser } from './kyobo.ts';
 import type { Detection, ParseResult, Shop, ShopParser } from './types.ts';
 
 const parsers: Record<Shop, ShopParser> = {
@@ -11,6 +13,8 @@ const parsers: Record<Shop, ShopParser> = {
   iscreammall: iscreammallParser,
   elevenst: elevenstParser,
   yes24: yes24Parser,
+  emart: emartParser,
+  kyobo: kyoboParser,
 };
 
 export function analyzeCart(

@@ -7,6 +7,7 @@
 .budget-description,.budget-empty{font-size:.9rem;color:#66778a;line-height:1.6}
 .budget-item{border:1px solid #e5eaf1;border-radius:10px;padding:16px;margin-top:14px}
 .budget-item-head{display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap}
+.budget-item,.budget-item-head,.budget-item-head strong,.budget-picker,.budget-choices{min-width:0;overflow-wrap:anywhere}
 .budget-item-head span{font-size:.8rem;color:#748295}
 .budget-picker{display:grid;gap:7px;margin:12px 0}
 .budget-picker label,.budget-field{font-size:.83rem;font-weight:700;color:#536476}

@@ -1,4 +1,4 @@
-export type Shop = 'gmarket' | 'iscreammall' | 'elevenst' | 'yes24';
+export type Shop = 'gmarket' | 'iscreammall' | 'elevenst' | 'yes24' | 'emart' | 'kyobo';
 export type Won = number;
 export type Evidence = { start: number; end: number; kind: string };
 export type Warning = {
@@ -38,6 +38,8 @@ export interface PurchaseItem {
   calculatedAmount: Won | null;
   priceSource: 'unit' | 'line-total' | 'user' | 'unknown';
   priceVerified: boolean;
+  /** 쿠폰 적용 전·후 금액이 각각 업체 소계와 대조됐는지. 두 금액이 있는 G마켓 품목에만 둔다. */
+  amountVerification?: { beforeCoupon: boolean; afterCoupon: boolean };
   shippingGroupId: string | null;
   displayedShippingFee: Won | null;
   shippingType: ShippingType;

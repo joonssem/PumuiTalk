@@ -1,4 +1,5 @@
 import type { PurchaseItem } from '../../parsers/types.ts';
+import { hasCouponPrice } from '../purchase/price-basis.ts';
 
 export type BudgetRef = { id: string; name: string };
 
@@ -85,19 +86,24 @@ function defaultCreateId(parentId: string, index: number): string {
   return `${parentId}#budget-${index + 1}`;
 }
 
+// 예상단가 기준을 쿠폰 적용 전으로 둔 품목은 상품금액이 적용 전 표시 금액이다.
+function usesBeforeCouponAmount(item: PurchaseItem): boolean {
+  return hasCouponPrice(item) && item.calculatedAmount === item.displayedOriginalAmount;
+}
+
 // 단가와 총액이 서로 맞는지. 사용자가 수량·단가를 고친 행(priceSource 'user')의 장바구니 표시 금액은 옛 값이라 비교하지 않는다.
 function unitIsReliable(item: PurchaseItem): boolean {
   const unit = item.discountedUnitPrice;
   return unit !== null && isWon(unit) && item.quantity !== null
     && item.calculatedAmount === unit * item.quantity
     && (item.priceSource === 'user' || item.displayedPayableAmount === null
-      || item.displayedPayableAmount === item.calculatedAmount)
+      || item.displayedPayableAmount === item.calculatedAmount || usesBeforeCouponAmount(item))
     && item.priceSource !== 'unknown';
 }
 
 /** 분할 전후에 보존해야 하는 원본 상품금액. 사용자가 고친 행은 계산 금액만 쓴다. null이면 먼저 단가를 입력해야 한다. */
 export function splitSourceAmount(item: PurchaseItem): number | null {
-  if (item.priceSource === 'user' || unitIsReliable(item)) return item.calculatedAmount;
+  if (item.priceSource === 'user' || unitIsReliable(item) || usesBeforeCouponAmount(item)) return item.calculatedAmount;
   return item.displayedPayableAmount ?? item.calculatedAmount;
 }
 

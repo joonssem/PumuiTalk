@@ -26,6 +26,8 @@ test('확인할 품목 수와 품목으로 가는 링크, 분석 전체 알림�
     assert.match(markup, /확인할 품목 3개/);
     assert.match(markup, /선택 확인 2개/);
     assert.match(markup, /분석 전체 알림 2건/);
+    // 알림이 많아도 목록을 밀어내지 않게 상자 안에서 스크롤하며 키보드로 닿는다.
+    assert.match(markup, /<ul class="review-warnings" tabindex="0" aria-label="분석 전체 알림 목록">/);
     assert.match(markup, /<a [^>]*href="#review-a"[^>]*>합성 a<\/a>/);
     assert.match(markup, /href="#review-c"/);
     assert.doesNotMatch(markup, /href="#review-d"|role="alert"/);

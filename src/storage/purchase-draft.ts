@@ -1,6 +1,7 @@
 import type { PurchaseItem, ShippingGroup } from '../parsers/types.ts';
 import { isRequestDepartment } from '../domain/purchase/request-department.ts';
 import type { RequestDepartment } from '../domain/purchase/request-department.ts';
+import type { PriceBasis } from '../domain/purchase/price-basis.ts';
 
 export type DraftBudget = { id: string | null; name: string };
 type DraftShippingConfirmation = { groupId: string; fee: number; budgetId: string | null; confirmedAt: string; basis: string };
@@ -18,6 +19,8 @@ export type PurchaseDraft = {
   shippingConfirmations?: readonly DraftShippingConfirmation[];
   /** 배송비를 담당자에게 맡긴 기록. */
   shippingDeferrals?: readonly DraftShippingDeferral[];
+  /** 품의 예상단가 기준. 없는 옛 초안의 품목은 장바구니의 쿠폰 적용 후 금액이다. */
+  priceBasis?: PriceBasis;
 };
 
 export type DraftStorage = {
@@ -53,7 +56,7 @@ const arrayOf = (check: (value: unknown) => boolean) => (value: unknown) =>
   Array.isArray(value) && value.every(check);
 
 const itemFields = {
-  id: string, importBatchId: string, shop: oneOf('gmarket', 'iscreammall', 'elevenst', 'yes24'),
+  id: string, importBatchId: string, shop: oneOf('gmarket', 'iscreammall', 'elevenst', 'yes24', 'emart', 'kyobo'),
   seller: nullableString, productId: nullableString, productName: string, option: nullableString,
   productUrl: nullableString, quantity: (value: unknown) => value === null || (integer(value) && value > 0),
   unit: nullableString, selected: boolean, originalUnitPrice: nullableInteger, discountedUnitPrice: nullableInteger,
@@ -64,6 +67,8 @@ const itemFields = {
   shippingFeeConfirmed: boolean, budgetId: nullableString, budgetName: nullableString, purpose: nullableString,
   parentItemId: nullableString, importedAt: string, parserVersion: string, warnings: arrayOf(warning),
   sourceEvidence: arrayOf(evidence), userVerified: boolean,
+  amountVerification: (value: unknown) => value === undefined
+    || (record(value) && boolean(value.beforeCoupon) && boolean(value.afterCoupon)),
 } satisfies Record<keyof PurchaseItem, (value: unknown) => boolean>;
 
 const shippingGroup = (value: unknown) => record(value) && string(value.id)
@@ -84,6 +89,7 @@ function isDraft(value: unknown): value is PurchaseDraft {
     && (value.shippingGroups === undefined || arrayOf(shippingGroup)(value.shippingGroups))
     && (value.shippingConfirmations === undefined || arrayOf(shippingConfirmation)(value.shippingConfirmations))
     && (value.shippingDeferrals === undefined || arrayOf(shippingDeferral)(value.shippingDeferrals))
+    && (value.priceBasis === undefined || oneOf('before-coupon', 'after-coupon')(value.priceBasis))
     && arrayOf(budget)(value.recentBudgets) && arrayOf(budget)(value.favoriteBudgets)
     && arrayOf(item => record(item) && Object.entries(itemFields).every(([key, check]) => check(item[key])))(value.items);
 }
@@ -98,6 +104,12 @@ function snapshot(draft: PurchaseDraft): PurchaseDraft {
       copy.warnings = item.warnings.map(({ code, message, evidence }) =>
         evidence ? { code, message, evidence: copyEvidence(evidence) } : { code, message });
       copy.sourceEvidence = item.sourceEvidence.map(copyEvidence);
+      // 선택 필드는 없으면 속성 자체를 두지 않는다.
+      if (item.amountVerification === undefined) delete copy.amountVerification;
+      else {
+        const { beforeCoupon, afterCoupon } = item.amountVerification;
+        copy.amountVerification = { beforeCoupon, afterCoupon };
+      }
       return copy;
     }),
     purpose: draft.purpose,
@@ -105,6 +117,7 @@ function snapshot(draft: PurchaseDraft): PurchaseDraft {
     favoriteBudgets: draft.favoriteBudgets.map(copyBudget),
     requestNumber: draft.requestNumber,
     ...(draft.requestDepartment !== undefined ? { requestDepartment: draft.requestDepartment } : {}),
+    ...(draft.priceBasis !== undefined ? { priceBasis: draft.priceBasis } : {}),
     ...(draft.shippingConfirmations === undefined ? {} : {
       shippingConfirmations: draft.shippingConfirmations.map(({ groupId, fee, budgetId, confirmedAt, basis }) => ({
         groupId, fee, budgetId, confirmedAt, basis,

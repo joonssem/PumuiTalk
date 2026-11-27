@@ -59,6 +59,8 @@ export interface MessageTotals {
   shippingConfirmed: Won;
   shippingConfirmedGroups: number;
   shippingUnconfirmedGroups: number;
+  /** 배송 묶음이 없어 합계 반영을 확인해야 하는 품목 수. 0이면 생략(V1 호환). */
+  shippingUnconfirmedItems?: number;
   confirmedTotal: Won;
   totalWithUnconfirmed: Won;
 }
@@ -86,6 +88,7 @@ export function parseDepartment(value: string): RequestDepartment | null {
 
 export const shopLabels: Record<Shop, string> = {
   gmarket: 'G마켓', iscreammall: '아이스크림몰', elevenst: '11번가', yes24: 'YES24',
+  emart: '이마트몰', kyobo: '교보문고',
 };
 export const shopByLabel = new Map(Object.entries(shopLabels).map(([shop, label]) => [label, shop as Shop]));
 
@@ -198,6 +201,11 @@ export function summarize(budgets: readonly Pick<MessageBudget, 'budgetId' | 'it
     totals.unconfirmedCount += subtotal.unconfirmedCount;
     totals.unknownCount += subtotal.unknownCount;
   }
+  // 묶음 없는 품목끼리 같은 배송비인지 추측하지 않는다. 확인된 무료만 제외한다.
+  const ungrouped = budgets.flatMap(budget => budget.items).filter(item =>
+    item.shipping.kind === 'item'
+    && !(item.shipping.fee.status === 'confirmed' && item.shipping.fee.value === 0)).length;
+  if (ungrouped > 0) totals.shippingUnconfirmedItems = ungrouped;
   for (const group of groups) {
     if (group.fee.status === 'confirmed') {
       totals.shippingConfirmed = add(totals.shippingConfirmed, group.fee.value as number);
@@ -236,6 +244,7 @@ export function formatTotals(totals: MessageTotals): string[] {
     `상품금액 미확인: ${totals.unknownCount}개`,
     `배송비 확인: ${formatWon(totals.shippingConfirmed)} (${totals.shippingConfirmedGroups}개 그룹)`,
     `배송비 미확인: ${totals.shippingUnconfirmedGroups}개 그룹`,
+    ...(totals.shippingUnconfirmedItems ? [`배송비 묶음 미확인: ${totals.shippingUnconfirmedItems}개 품목`] : []),
     `확인 금액 합계: ${formatWon(totals.confirmedTotal)}`,
     `확인 전 포함 합계: ${formatWon(totals.totalWithUnconfirmed)}`,
     TOTALS_NOTE,
@@ -251,6 +260,7 @@ export function parseTotalsLine(line: string, into: Partial<MessageTotals>): boo
     [/^상품금액 미확인: (\d+)개$/, (m) => ({ unknownCount: Number(m[1]) })],
     [new RegExp(`^배송비 확인: ${W} \\((\\d+)개 그룹\\)$`), (m) => ({ shippingConfirmed: parseWon(m[1]) ?? undefined, shippingConfirmedGroups: Number(m[2]) })],
     [/^배송비 미확인: (\d+)개 그룹$/, (m) => ({ shippingUnconfirmedGroups: Number(m[1]) })],
+    [/^배송비 묶음 미확인: (\d+)개 품목$/, (m) => ({ shippingUnconfirmedItems: Number(m[1]) })],
     [new RegExp(`^확인 금액 합계: ${W}$`), (m) => ({ confirmedTotal: parseWon(m[1]) ?? undefined })],
     [new RegExp(`^확인 전 포함 합계: ${W}$`), (m) => ({ totalWithUnconfirmed: parseWon(m[1]) ?? undefined })],
   ];

@@ -282,9 +282,16 @@ export function parsePurchaseMessage(text: string): ParsePurchaseMessageResult {
     }
   });
   if (complete || sawTotals) {
-    const mismatched = (Object.keys(summary.totals) as (keyof MessageTotals)[])
-      .filter((key) => writtenTotals[key] !== summary.totals[key]);
-    if (mismatched.length > 0 && (complete || Object.keys(writtenTotals).length === Object.keys(summary.totals).length)) {
+    const keys = [...new Set([...Object.keys(summary.totals), ...Object.keys(writtenTotals)])] as (keyof MessageTotals)[];
+    const mismatched = keys.filter(key => {
+      // 예전 V1에는 이 줄이 없다. 본문에서 재계산하되 있는 줄의 오류는 검토한다.
+      if (key === 'shippingUnconfirmedItems') {
+        return writtenTotals[key] !== undefined && writtenTotals[key] !== (summary.totals[key] ?? 0);
+      }
+      return writtenTotals[key] !== summary.totals[key];
+    });
+    const requiredKeys = Object.keys(summary.totals).filter(key => key !== 'shippingUnconfirmedItems');
+    if (mismatched.length > 0 && (complete || requiredKeys.every(key => key in writtenTotals))) {
       reasons.push({ code: 'total-mismatch', detail: `합계 ${mismatched.join(', ')}가 품목·배송비와 맞지 않습니다.` });
     }
   }

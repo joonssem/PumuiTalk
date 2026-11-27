@@ -8,6 +8,18 @@ type Rule = { kind: string; pattern: RegExp; score: number };
 const host = (name: string) => new RegExp(`(?<![a-z0-9-])(?:[a-z0-9-]+\\.)*${name}`, 'i');
 
 const rules: Record<Shop, Rule[]> = {
+  emart: [
+    { kind: 'domain', pattern: host('emart\\.ssg\\.com'), score: 5 },
+    { kind: 'weekly', pattern: /쓱\s*주간배송/, score: 3 },
+    { kind: 'keep-delete', pattern: /계속 담아두기\s*상품 삭제/, score: 3 },
+    { kind: 'quantity-buttons', pattern: /주문수량빼기\s*주문수량더하기/, score: 2 },
+  ],
+  kyobo: [
+    { kind: 'domain', pattern: host('kyobobook\\.co\\.kr'), score: 5 },
+    { kind: 'pickup', pattern: /바로드림/, score: 3 },
+    { kind: 'book-price', pattern: /\d+%\s*[\d,]+\s*원\s*[\d,]+\s*원\s*\([\d,]+P\)/, score: 2 },
+    { kind: 'book-title', pattern: /\[(?:국내도서|서양도서|일본도서|외국도서)\]/, score: 1 },
+  ],
   gmarket: [
     { kind: 'domain', pattern: host('gmarket\\.(?:co\\.kr|com)'), score: 5 },
     { kind: 'brand', pattern: /G\s?마켓|지마켓|스마일\s?(?:배송|클럽|프레시)/i, score: 3 },

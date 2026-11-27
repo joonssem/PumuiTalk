@@ -1,0 +1,12 @@
+.shop-shortcuts { margin: 0 0 16px; padding: 14px 16px; background: #fff; border: 1px solid #dce3ed; border-radius: 12px; }
+.shop-shortcuts-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; font-size: .9rem; }
+.shop-shortcuts-heading span { color: #526274; font-size: .78rem; }
+.shop-shortcuts ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.shop-shortcuts a { display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 44px; padding: 8px 16px; border: 1px solid #cbd5e1; border-radius: 8px; color: #324fbb; background: #f8faff; font-size: .88rem; font-weight: 600; text-decoration: none; }
+.shop-shortcuts a:hover { background: #edf2ff; border-color: #385dd6; }
+.shop-shortcuts a { flex-wrap: wrap; }
+.shop-shortcuts a small { color: #526274; font-size: .72rem; font-weight: 400; }
+.shop-shortcuts a:focus-visible { outline: 3px solid #385dd6; outline-offset: 3px; }
+.shop-shortcuts-unavailable { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px; min-height: 44px; padding: 8px 16px; border: 1px solid #dce3ed; border-radius: 8px; color: #526274; background: #f1f4f8; font-size: .88rem; }
+.shop-shortcuts-unavailable small { font-size: .72rem; }
+@media (max-width: 420px) { .shop-shortcuts li { flex: 1 1 40%; } .shop-shortcuts a { display: flex; padding-inline: 10px; } }

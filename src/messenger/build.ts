@@ -23,7 +23,8 @@ export type BuildPurchaseMessageInput = {
 };
 
 export type BuildPurchaseMessageResult =
-  | { ok: true; text: string; message: PurchaseMessageV1 }
+  /** itemIds[번호 - 1]은 메시지의 그 품목 번호에 해당하는 품목 id다. 본문에는 싣지 않는다. */
+  | { ok: true; text: string; message: PurchaseMessageV1; itemIds: string[] }
   | {
     ok: false;
     code: 'no-items' | 'invalid-request-id' | 'invalid-request-department' | 'unsupported-version' | 'amount-overflow';
@@ -178,5 +179,6 @@ export function buildPurchaseMessage(input: BuildPurchaseMessageInput): BuildPur
     shippingGroups: groups,
     totals: summary.totals,
   };
-  return { ok: true, text: renderPurchaseMessage(message), message };
+  const itemIds = [...sections.values()].flatMap((section) => section.rows.map((row) => row.id));
+  return { ok: true, text: renderPurchaseMessage(message), message, itemIds };
 }

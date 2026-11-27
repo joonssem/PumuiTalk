@@ -4,7 +4,7 @@ import type { PurchaseDraft } from '../../storage/purchase-draft.ts';
 export function draftFingerprint(draft: PurchaseDraft): string {
   return JSON.stringify([
     draft.items, draft.purpose, draft.recentBudgets, draft.favoriteBudgets, draft.requestNumber, draft.requestDepartment ?? null,
-    draft.shippingGroups ?? [], draft.shippingConfirmations ?? [], draft.shippingDeferrals ?? [],
+    draft.shippingGroups ?? [], draft.shippingConfirmations ?? [], draft.shippingDeferrals ?? [], draft.priceBasis ?? null,
   ]);
 }
 

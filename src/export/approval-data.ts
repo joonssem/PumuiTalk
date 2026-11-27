@@ -26,7 +26,7 @@ export type BuildApprovalExportResult =
   };
 
 const UNKNOWN = '미확인';
-const shopLabels: Record<string, string> = { gmarket: 'G마켓', iscreammall: '아이스크림몰', elevenst: '11번가', yes24: 'YES24' };
+const shopLabels: Record<string, string> = { gmarket: 'G마켓', iscreammall: '아이스크림몰', elevenst: '11번가', yes24: 'YES24', emart: '이마트몰', kyobo: '교보문고' };
 const warningLabels: Record<WarningCode, string> = {
   'receive-time-unknown': '수신 시각 미확인',
   'shipping-unconfirmed': '배송비 미확정',

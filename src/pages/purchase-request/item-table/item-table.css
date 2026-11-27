@@ -1,0 +1,38 @@
+/* 품목내역 표 미리보기. 좁은 화면에서는 표 영역 안에서만 가로로 움직인다. */
+.item-table-link{display:inline-flex;align-items:center;min-height:44px;color:#1f3a99;font-weight:800}
+.item-table-panel{margin-top:20px;min-width:0}
+.item-table-panel h2:focus-visible,.item-table-scroll:focus-visible,.item-table-panel button:focus-visible,.item-table-panel textarea:focus-visible{outline:3px solid #2a47b8;outline-offset:2px}
+.item-table-header-option{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-top:8px;font-weight:700;font-size:.88rem}
+.item-table-header-option input{width:18px;height:18px;margin:0;accent-color:#385dd6}
+.item-table{min-width:0;margin-top:14px;padding-top:14px;border-top:1px solid #d5dce7}
+.item-table h3{margin:0 0 8px;font-size:1.02rem;overflow-wrap:anywhere}
+.panel .item-table-swipe{display:none;margin-bottom:6px;font-size:.8rem}
+.item-table-scroll{overflow-x:auto;border:1px solid #78879c;border-radius:8px}
+.item-table table{width:100%;min-width:680px;border-collapse:collapse;font-size:.85rem;line-height:1.5}
+.item-table th,.item-table td{padding:8px;border-bottom:1px solid #d5dce7;border-right:1px solid #e5eaf1;text-align:left;vertical-align:top}
+.item-table th{background:#edf2f7;color:#27364a;white-space:nowrap}
+.item-table th:last-child,.item-table td:last-child{border-right:0}
+.item-table tbody tr:last-child td{border-bottom:0}
+.item-table td:first-child{white-space:nowrap}
+.item-table-content{width:42%;min-width:15em;overflow-wrap:anywhere}
+.item-table-spec{max-width:14em;overflow-wrap:anywhere}
+.item-table td.item-table-number{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.item-table td[data-attention="true"]{background:#fff3d6;color:#3d2800;font-weight:800}
+.item-table-row-tools{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:4px}
+.item-table-row-tools .flag{font-size:.76rem}
+.item-table-row-tools button{min-height:32px;padding:0 10px;border:1px solid #78879c;border-radius:7px;background:#fff;color:#2a47b8;font-weight:700;font-size:.8rem}
+.panel .item-table-total{margin-top:10px;color:#27364a}
+.item-table-total strong{font-size:1.2rem;color:#2a47b8}
+.item-table-shipping{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:8px;padding:8px 12px;border:2px solid #a86a00;border-radius:9px;background:#fff3d6;color:#3d2800;font-weight:700;font-size:.86rem}
+.item-table-shipping button{min-height:44px;padding:0 14px;border:1px solid #2a47b8;border-radius:9px;background:#fff;color:#2a47b8;font-weight:800}
+.panel .item-table-remaining{margin:8px 0 10px;color:#14472c;font-weight:800}
+.panel .item-table-remaining[data-state="todo"]{color:#3d2800}
+.item-table-copy p:empty{display:none}
+.panel .item-table-copy p{margin-top:8px;color:#14472c;font-weight:800}
+.panel .item-table-copy[data-state="failed"] p{color:#3d2800}
+.item-table-copy textarea{width:100%;min-height:140px;margin-top:8px;padding:10px;border:2px solid #a86a00;border-radius:8px;background:#fafbfd;color:#283748;font-size:.82rem;line-height:1.5;white-space:pre;overflow:auto}
+@media(max-width:640px){
+  .item-table>.secondary,.item-table-shipping button{width:100%}
+  .panel .item-table-swipe{display:block}
+  .item-table-content{min-width:11em}
+}

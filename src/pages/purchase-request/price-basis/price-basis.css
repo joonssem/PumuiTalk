@@ -1,0 +1,9 @@
+/* 예상단가 기준 선택 */
+.price-basis{min-width:0;margin:14px 0 0;padding:6px 14px 12px;border:1px solid #78879c;border-radius:11px}
+.price-basis legend{padding:0 4px;font-size:.92rem;font-weight:800;color:#1d2a38}
+.price-basis-choices{display:flex;flex-wrap:wrap;gap:4px 20px}
+.price-basis-choices label{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-weight:700;color:#27364a}
+.price-basis-choices input{width:18px;height:18px;margin:0;accent-color:#385dd6}
+.price-basis p{font-size:.82rem;overflow-wrap:anywhere}
+.panel .price-basis .price-basis-notice{margin-top:8px;color:#3d2800;font-weight:700}
+.panel .price-basis .price-basis-notice:empty{display:none}

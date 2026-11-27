@@ -9,7 +9,7 @@ import { createManualItem } from './model.ts';
 
 const priced = (id, over = {}) => ({ ...createManualItem('gmarket', `합성 ${id}`), id, quantity: 1, discountedUnitPrice: 1000, calculatedAmount: 1000, userVerified: true, budgetId: 'b', budgetName: '합성 예산', shippingFeeConfirmed: true, ...over });
 
-test('빼 둔 상품은 목록 수에서 빠지고 빈 구매 목적은 보내기 전 확인에 보인다', async () => {
+test('구매 화면은 쇼핑몰 바로가기와 빼 둔 상품·빈 구매 목적 안내를 제공한다', async () => {
   const values = new Map();
   const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
   assert.equal(createPurchaseDraftStore(storage).save({
@@ -21,6 +21,22 @@ test('빼 둔 상품은 목록 수에서 빠지고 빈 구매 목적은 보내�
   try {
     const { PurchaseRequest } = await server.ssrLoadModule('/src/pages/purchase-request/PurchaseRequest.tsx');
     const html = renderToStaticMarkup(React.createElement(PurchaseRequest));
+    const shortcuts = html.match(/<nav[^>]*aria-label="쇼핑몰 바로가기"[\s\S]*?<\/nav>/)?.[0];
+    assert.ok(shortcuts, '구매 요청에서 쇼핑몰을 바로 열 수 있어야 한다');
+    for (const [name, url] of [
+      ['G마켓', 'https://www.gmarket.co.kr/'], ['아이스크림몰', 'https://www.i-screammall.co.kr/'],
+      ['11번가', 'https://www.11st.co.kr/'], ['YES24', 'https://www.yes24.com/'],
+      ['이마트몰', 'https://emart.ssg.com/'], ['교보문고', 'https://www.kyobobook.co.kr/'],
+    ]) {
+      assert.ok(shortcuts.includes(`href="${url}"`));
+      assert.ok(shortcuts.includes(name));
+    }
+    assert.equal([...shortcuts.matchAll(/target="_blank" rel="noopener noreferrer"/g)].length, 6);
+    assert.doesNotMatch(shortcuts, /위메프|옥션|wemakeprice|auction\.co\.kr/);
+    assert.doesNotMatch(shortcuts, /href="https:\/\/www\.coupang\.com/);
+    assert.match(shortcuts, /쿠팡/);
+    assert.match(shortcuts, /12월 중순까지 일시 사용 불가/);
+    assert.doesNotMatch(shortcuts, /분석 미지원/);
     const send = html.match(/<section class="send-check"[\s\S]*?<\/section>/)[0];
     assert.match(send, /구매 목적 비어 있음/);
     assert.doesNotMatch(send, /모두 끝났/);

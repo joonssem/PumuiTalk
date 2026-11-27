@@ -200,6 +200,9 @@ function netMerchandise(sub: SubtotalObservation): number | null {
   return sub.merchandise !== null && sub.discount !== null && sub.discount > 0 ? sub.merchandise - sub.discount : null;
 }
 
+/** 총액이 수량으로 나누어떨어지지 않을 때의 품목 경고. 예상단가 기준을 바꾸면 도메인이 다시 판단한다. */
+export const NON_DIVISIBLE_MESSAGE = '표시 금액이 수량으로 나누어떨어지지 않아 총액을 보존하고 단가는 확인이 필요합니다.';
+
 function price(draft: Draft, mode: Mode): Priced {
   const quantity = draft.quantity;
   const warnings: Warning[] = [];
@@ -243,10 +246,7 @@ function price(draft: Draft, mode: Mode): Priced {
     amount !== null && quantity !== null && amount % quantity === 0 ? amount / quantity : null;
   const unit = divide(pay);
   if (quantity !== null && unit === null) {
-    warnings.push({
-      code: 'price',
-      message: '표시 금액이 수량으로 나누어떨어지지 않아 총액을 보존하고 단가는 확인이 필요합니다.',
-    });
+    warnings.push({ code: 'price', message: NON_DIVISIBLE_MESSAGE });
   }
   return {
     basis,
@@ -520,7 +520,16 @@ export function assemble(
       if (draft.payable === null) {
         itemWarnings.push({ code: 'price', message: '표시 금액을 읽지 못했습니다. 금액을 확인해 주세요.' });
       }
+      const hasCouponPair = shop === 'gmarket' && draft.original !== null && draft.payable !== null
+        && draft.original > draft.payable;
+      // 적용 전 금액은 소계 상품금액이 업체의 적용 전 합계와 같을 때만 대조된 것으로 본다.
+      const amountVerification = hasCouponPair ? {
+        beforeCoupon: !draft.unavailable && !notChosen && sub !== null && sub.merchandise !== null
+          && origSum !== null && sub.merchandise === origSum,
+        afterCoupon: !draft.unavailable && merchandiseMatched && discountedMatched && priced.basis !== 'unknown',
+      } : null;
       items.push({
+        ...(amountVerification ? { amountVerification } : {}),
         id, importBatchId: context.importBatchId, shop, seller: draft.seller,
         productId: draft.productId, productName: draft.productName, option: draft.option,
         productUrl: draft.productUrl, quantity: draft.quantity, unit: draft.unit, selected: !notChosen && !excluded.has(id) && !draft.unavailable,

@@ -20,6 +20,18 @@ const QUANTITY_VALUE = /^(\d[\d,]*)\s*(개|권|세트|팩|박스)?$/;
 const PRICE_LABEL = /^상품\s*금액\s*:\s*/;
 const SUBTOTAL_LINE = /^(?:(?:판매자|업체)?\s*소계(?:\s|$|:)|.+에서\s*담은\s*장바구니\s*상품\s*소계$)/;
 const AMOUNT_ONLY = /^(?:(?:\d{1,3}(?:,\d{3})+|\d+)\s*원\s*){1,2}$/;
+const EXTRA_LINE = /^추가\s*구성\s*정보$/;
+/** 옵션·추가구성 값 뒤에 와서 값 읽기를 끝내는 줄. */
+const OPTION_END = /^(?:구매할\s*상품|상품\s*수량|상품\s*삭제|판매\s*종료|행사\s*정보|쿠폰|배송비|옵션\s*선택\s*정보|추가\s*구성\s*정보)/;
+const MAX_OPTION_LINES = 6;
+const SOLD_OUT_LINE = /^판매\s*종료/;
+const ROW_END = /상품\s*삭제$/;
+/** '같은 상품 중 배송비 포함 최저가!'는 다른 판매처 광고이며 이 행의 배송비가 아니다. */
+const SHIPPING_AD = /배송비\s*포함/;
+
+function appendOption(draft: Draft, value: string): void {
+  draft.option = draft.option ? `${draft.option} / ${value}` : value;
+}
 
 function productIdOf(url: string | null): string | null {
   if (!url) return null;
@@ -42,7 +54,9 @@ export const gmarketParser: ShopParser = {
     let section: Section = { seller: null, drafts: [], subtotal: null };
     let draft: Draft | null = null;
     let skipping = false;
-    let awaiting: 'name' | 'option' | null = null;
+    let awaiting: 'name' | 'option' | 'extra' | null = null;
+    // 지금 기다리는 옵션·추가구성에서 이미 읽은 줄 수.
+    let collected = 0;
     let draftStart: Evidence | null = null;
     const dropped: Warning[] = [];
     // 실제 복사본 형식('상품 금액 :…원상품 삭제')으로 끝난 행.
@@ -88,15 +102,19 @@ export const gmarketParser: ShopParser = {
       // 상품명·옵션 값을 기다리는 줄은 업체·추천 판정보다 먼저 값으로 읽는다.
       if (draft && awaiting && !skipping) {
         const structural = PRODUCT_LINE.test(text) || SUBTOTAL_LINE.test(text)
-          || (awaiting === 'option' && (QUANTITY_LINE.test(text) || QUANTITY_LABEL.test(text) || PRICE_LABEL.test(text) || AMOUNT_ONLY.test(text)));
+          || (awaiting !== 'name' && (QUANTITY_LINE.test(text) || QUANTITY_LABEL.test(text) || PRICE_LABEL.test(text)
+            || AMOUNT_ONLY.test(text) || OPTION_END.test(text)))
+          // 첫 값은 업체 이동 문구와 닮아도 값으로 읽고, 이어지는 줄은 업체 줄에서 멈춘다.
+          || (awaiting !== 'name' && collected > 0 && (SELLER_LINE.test(text) || collected >= MAX_OPTION_LINES));
         if (!structural) {
           if (awaiting === 'name') {
             setName(text, line);
+            awaiting = null;
           } else {
-            (draft as Draft).option = text;
-            (draft as Draft).evidence.push(lineEvidence(input, line, 'option'));
+            appendOption(draft, awaiting === 'extra' && collected === 0 ? `추가구성: ${text}` : text);
+            draft.evidence.push(lineEvidence(input, line, 'option'));
+            collected++;
           }
-          awaiting = null;
           continue;
         }
         awaiting = null;
@@ -129,7 +147,7 @@ export const gmarketParser: ShopParser = {
       // 같은 상품의 다른 옵션은 '상품명' 없이 '구매할 상품 상세 정보' → 옵션·수량으로 이어진다.
       if (DETAIL_LINE.test(text) && draft && deleteClosed.has(draft)) {
         const next = lines[i + 1]?.text ?? '';
-        if (OPTION_LINE.test(next) || QUANTITY_LABEL.test(next) || QUANTITY_LINE.test(next)) {
+        if (OPTION_LINE.test(next) || EXTRA_LINE.test(next) || QUANTITY_LABEL.test(next) || QUANTITY_LINE.test(next)) {
           const previous: Draft = draft;
           flushDraft();
           draftStart = lineEvidence(input, line, 'product-name');
@@ -152,13 +170,26 @@ export const gmarketParser: ShopParser = {
       if (!draft) continue;
       const current: Draft = draft;
 
+      // 할인 상품은 '상품 삭제'가 금액 줄과 떨어져 온다. 어느 쪽이든 행이 끝난 것으로 본다.
+      if (ROW_END.test(text)) deleteClosed.add(current);
+      if (SOLD_OUT_LINE.test(text)) {
+        current.unavailable = '판매 종료';
+        continue;
+      }
+      if (EXTRA_LINE.test(text)) {
+        awaiting = 'extra';
+        collected = 0;
+        continue;
+      }
+
       const option = OPTION_LINE.exec(text);
       if (option) {
         if (option[1]) {
-          current.option = /^(?:없음|-)$/.test(option[1]) ? null : option[1];
+          if (!/^(?:없음|-)$/.test(option[1])) appendOption(current, option[1]);
           current.evidence.push(lineEvidence(input, line, 'option'));
         } else {
           awaiting = 'option';
+          collected = 0;
         }
         continue;
       }
@@ -174,7 +205,6 @@ export const gmarketParser: ShopParser = {
         continue;
       }
       if (PRICE_LABEL.test(text) || AMOUNT_ONLY.test(text)) {
-        if (PRICE_LABEL.test(text) && /상품\s*삭제$/.test(text)) deleteClosed.add(current);
         const amountText = text.replace(PRICE_LABEL, '').split('상품 삭제', 1)[0];
         const amounts = amountsIn(amountText).map((a) => a.value);
         const next = lines[i + 1];
@@ -198,7 +228,7 @@ export const gmarketParser: ShopParser = {
         current.evidence.push(lineEvidence(input, line, 'price'));
         continue;
       }
-      const shipping = parseShipping(input, line);
+      const shipping = SHIPPING_AD.test(text) ? null : parseShipping(input, line);
       if (shipping && !current.shipping) {
         // 실제 복사본은 품목마다 '상품 금액 :…원상품 삭제' 줄로 끝나고, 같은 배송 묶음의 마지막 품목 뒤에
         // 배송비 줄을 한 번만 둔다. 이 형식일 때만 같은 업체에서 배송 표시가 없던 바로 앞 품목들을 같은 묶음으로 본다.

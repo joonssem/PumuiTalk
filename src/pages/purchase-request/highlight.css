@@ -35,7 +35,8 @@
 section.analysis-review p{margin:12px 0 6px;color:#3d2800}
 .review-warnings,.review-items{margin:0;padding:0;list-style:none;display:grid;gap:6px}
 .review-warnings li{font-size:.9rem;font-weight:700;line-height:1.7;overflow-wrap:anywhere}
-.review-items{max-height:15rem;overflow:auto;padding:3px}
+.review-warnings,.review-items{max-height:15rem;overflow:auto;padding:3px}
+.review-warnings:focus-visible{outline:3px solid #2a47b8;outline-offset:2px}
 .review-items li{display:flex;flex-wrap:wrap;gap:0 10px;align-items:center;font-size:.86rem}
 .review-items a{display:inline-flex;align-items:center;min-height:32px;color:#1f3a99;font-weight:800;font-size:.94rem;overflow-wrap:anywhere}
 section.results p.review-reminder{margin:16px 0 0;padding:10px 12px;border:2px solid #a86a00;border-radius:9px;background:#fff3d6;color:#3d2800;font-weight:800}
