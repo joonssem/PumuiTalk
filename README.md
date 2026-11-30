@@ -10,5 +10,6 @@
 - [요구사항](PRD.md) · [아키텍처](ARCHITECTURE.md) · [기술 환경](TECH_STACK.md)
 - [확정 사항](DECISIONS.md) · [개발 로드맵](ROADMAP.md) · [백로그](BACKLOG.md)
 - [파서 인터페이스](docs/parser-specifications/interface.md) · [이어받기](project_context.md)
+- [GitHub 5개 저장소 참고 검토](docs/research/github-reference-review.md)
 
 - [Codex·Claude Code 업무 분담](CLAUDE.md)
