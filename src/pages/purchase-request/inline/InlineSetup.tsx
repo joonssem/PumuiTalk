@@ -1,4 +1,5 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { restoreRemovedFocus } from '../removed-focus.ts';
 import type { PurchaseItem } from '../../../parsers/types.ts';
 import { SplitEditor } from '../budget/BudgetControls.tsx';
 import type { BudgetChoice, BudgetControlsProps } from '../budget/BudgetControls.tsx';
@@ -18,6 +19,8 @@ export function InlineBudget({ item, recentBudgets, favoriteBudgets, onAssignBud
   const id = useId();
   const [text, setText] = useState(item.budgetName ?? '');
   const [open, setOpen] = useState(false);
+  const region = useRef<HTMLDivElement>(null);
+  const keyboard = useRef(false);
   useEffect(() => setText(item.budgetName ?? ''), [item.budgetName]);
   const listId = id + '-list';
   const choices = [...favoriteBudgets, ...recentBudgets];
@@ -29,7 +32,7 @@ export function InlineBudget({ item, recentBudgets, favoriteBudgets, onAssignBud
   };
   const split = item.parentItemId !== null;
   const needed = item.selected && item.budgetId === null && !split;
-  return <div className="inline-budget">
+  return <div className="inline-budget" ref={region} onKeyDownCapture={() => { keyboard.current = true; }} onPointerDownCapture={() => { keyboard.current = false; }}>
     <div className="inline-field" data-todo={needed ? 'true' : undefined}>
       <label htmlFor={id}>예산{needed && <span className="todo-tag">▲ 입력 필요</span>}</label>
       <input id={id} aria-label={`${item.productName} 예산`} list={listId} value={text} placeholder="예산명 입력 또는 선택"
@@ -39,10 +42,24 @@ export function InlineBudget({ item, recentBudgets, favoriteBudgets, onAssignBud
       <datalist id={listId}>{choices.map((choice, index) => <option key={`${choice.id ?? choice.name}-${index}`} value={choice.name} />)}</datalist>
     </div>
     {split
-      ? <button type="button" className="text-button" aria-label={`${item.productName} 분할 해제`} onClick={() => onClearSplit(item.parentItemId as string)}>분할 해제</button>
+      ? <button type="button" className="text-button" aria-label={`${item.productName} 분할 해제`} onClick={event => {
+        const doc = event.currentTarget.ownerDocument;
+        restoreRemovedFocus(event.detail === 0 ? event.currentTarget : null, () => [doc.getElementById(`item-card-${item.parentItemId}`), doc.querySelector<HTMLElement>('#purchase-items h2')]);
+        onClearSplit(item.parentItemId as string);
+      }}>분할 해제</button>
       : <button type="button" className="text-button" aria-expanded={open} aria-label={`${item.productName} 수량 분할`} onClick={() => setOpen(value => !value)}>{open ? '분할 닫기' : '수량 분할'}</button>}
     {open && !split && <div className="inline-split">
-      <SplitEditor item={item} onSplitItem={onSplitItem} recentBudgets={recentBudgets} favoriteBudgets={favoriteBudgets} />
+      <SplitEditor item={item} onSplitItem={(itemId, allocations) => {
+        const doc = region.current?.ownerDocument;
+        const active = doc?.activeElement;
+        const origin = keyboard.current && active && region.current?.contains(active) ? active as HTMLElement : null;
+        const result = onSplitItem(itemId, allocations);
+        if (result.ok && doc) restoreRemovedFocus(origin, () => [
+          [...doc.querySelectorAll<HTMLElement>('#purchase-items [data-parent-item-id]')].find(element => element.dataset.parentItemId === itemId) ?? null,
+          doc.querySelector<HTMLElement>('#purchase-items h2'),
+        ]);
+        return result;
+      }} recentBudgets={recentBudgets} favoriteBudgets={favoriteBudgets} />
     </div>}
   </div>;
 }
@@ -168,14 +185,17 @@ const stepTargets: Record<StepInfo['id'], readonly string[]> = {
 /** 스크롤해도 따라오는 진행 단계. 단계를 누르면 해당 위치로 이동한다. 좁은 화면에서는 현재 단계 한 줄로 접힌다. */
 export function StepRail({ steps }: { steps: readonly StepInfo[] }) {
   const [expanded, setExpanded] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
   const listId = useId();
   const currentIndex = steps.findIndex(step => step.status === 'current');
   const current = steps[currentIndex === -1 ? steps.length - 1 : currentIndex];
   const go = (id: StepInfo['id']) => {
     if (jumpTo(stepTargets[id])) setExpanded(false);
   };
-  return <nav className="step-rail" aria-label="진행 단계" data-expanded={expanded}>
-    <button type="button" className="step-rail-toggle" aria-expanded={expanded} aria-controls={listId} onClick={() => setExpanded(value => !value)}>
+  return <nav className="step-rail" aria-label="진행 단계" data-expanded={expanded}
+    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setExpanded(false); }}
+    onKeyDown={event => { if (event.key === 'Escape' && expanded) { event.preventDefault(); setExpanded(false); toggle.current?.focus(); } }}>
+    <button ref={toggle} type="button" className="step-rail-toggle" aria-expanded={expanded} aria-controls={listId} onClick={() => setExpanded(value => !value)}>
       <span>단계 {currentIndex === -1 ? steps.length : currentIndex + 1}/{steps.length} · {current.label}</span><span className="step-rail-detail">{current.detail}</span>
     </button>
     <ol id={listId}>{steps.map((step, index) => <li key={step.id}>

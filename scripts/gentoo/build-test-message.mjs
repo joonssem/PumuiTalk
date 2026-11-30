@@ -41,7 +41,7 @@ if (!makeRows || !requestId || extra.length || !/^TEST-PT4-[A-Za-z0-9]/.test(req
   process.exitCode = 1;
 } else {
   const result = buildPurchaseMessage({
-    purpose: '합성 메시지 검증',
+    purpose: `합성 메시지 검증 ${requestId}`,
     requestId,
     items: makeRows().map((row, index) => syntheticItem(row, index, requestId)),
     shippingGroups: [],

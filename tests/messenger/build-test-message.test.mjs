@@ -13,6 +13,7 @@ test('합성 프로필의 UTF-8 stdout을 V1으로 다시 파싱한다', () => {
     const result = run(profile, requestId);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stderr, '');
+    assert.ok(result.stdout.split('\n')[0].includes(requestId), '압축 본문을 제목으로 한정할 테스트 식별자가 첫 줄에 있어야 한다');
     const parsed = parsePurchaseMessage(result.stdout);
     assert.equal(parsed.status, 'parsed', profile);
     assert.equal(parsed.message.requestId, requestId);

@@ -23,6 +23,7 @@ test('구매 화면은 쇼핑몰 바로가기와 빼 둔 상품·빈 구매 목�
     const html = renderToStaticMarkup(React.createElement(PurchaseRequest));
     assert.doesNotMatch(html, /품목 직접 등록|직접 추가|장바구니에 없는 물품|직접 입력해/);
     assert.match(html, /쇼핑몰 장바구니에 상품을 담은 뒤 복사해 붙여넣으세요/);
+    assert.match(html, /aria-label="합성 담은 삭제"/);
     const shortcuts = html.match(/<nav[^>]*aria-label="쇼핑몰 바로가기"[\s\S]*?<\/nav>/)?.[0];
     assert.ok(shortcuts, '구매 요청에서 쇼핑몰을 바로 열 수 있어야 한다');
     for (const [name, url] of [

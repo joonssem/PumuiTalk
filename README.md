@@ -12,5 +12,6 @@
 - [파서 인터페이스](docs/parser-specifications/interface.md) · [이어받기](project_context.md)
 - [GitHub 5개 저장소 참고 검토](docs/research/github-reference-review.md)
 - [남은 작업 순서와 담당](docs/research/remaining-work-sequence.md)
+- [구매 요청 화면 검증·수정](docs/research/purchase-ui-verification-2026-11-30.md) · [쿨메신저 저장소 참고 검토](docs/research/coolmessenger-reference-review.md)
 
 - [Codex·Claude Code 업무 분담](CLAUDE.md)
