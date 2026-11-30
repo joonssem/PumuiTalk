@@ -21,6 +21,8 @@ test('구매 화면은 쇼핑몰 바로가기와 빼 둔 상품·빈 구매 목�
   try {
     const { PurchaseRequest } = await server.ssrLoadModule('/src/pages/purchase-request/PurchaseRequest.tsx');
     const html = renderToStaticMarkup(React.createElement(PurchaseRequest));
+    assert.doesNotMatch(html, /품목 직접 등록|직접 추가|장바구니에 없는 물품|직접 입력해/);
+    assert.match(html, /쇼핑몰 장바구니에 상품을 담은 뒤 복사해 붙여넣으세요/);
     const shortcuts = html.match(/<nav[^>]*aria-label="쇼핑몰 바로가기"[\s\S]*?<\/nav>/)?.[0];
     assert.ok(shortcuts, '구매 요청에서 쇼핑몰을 바로 열 수 있어야 한다');
     for (const [name, url] of [
@@ -35,7 +37,9 @@ test('구매 화면은 쇼핑몰 바로가기와 빼 둔 상품·빈 구매 목�
     assert.doesNotMatch(shortcuts, /위메프|옥션|wemakeprice|auction\.co\.kr/);
     assert.doesNotMatch(shortcuts, /href="https:\/\/www\.coupang\.com/);
     assert.match(shortcuts, /쿠팡/);
-    assert.match(shortcuts, /12월 중순까지 일시 사용 불가/);
+    assert.match(shortcuts, /사용 재개 확인 전/);
+    assert.match(shortcuts, /분석 준비 중/);
+    assert.match(html, /<option value="coupang" disabled="">쿠팡 \(분석 준비 중\)<\/option>/);
     assert.doesNotMatch(shortcuts, /분석 미지원/);
     const send = html.match(/<section class="send-check"[\s\S]*?<\/section>/)[0];
     assert.match(send, /구매 목적 비어 있음/);

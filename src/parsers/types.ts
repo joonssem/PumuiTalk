@@ -1,4 +1,4 @@
-export type Shop = 'gmarket' | 'iscreammall' | 'elevenst' | 'yes24' | 'emart' | 'kyobo';
+export type Shop = 'gmarket' | 'iscreammall' | 'elevenst' | 'yes24' | 'emart' | 'kyobo' | 'coupang';
 export type Won = number;
 export type Evidence = { start: number; end: number; kind: string };
 export type Warning = {
@@ -12,7 +12,7 @@ export type NormalizedInput = {
   sourceSpan(start: number, end: number): { start: number; end: number };
 };
 export type Detection = {
-  status: 'detected' | 'uncertain' | 'mixed' | 'unsupported';
+  status: 'detected' | 'uncertain' | 'mixed' | 'unsupported' | 'preparing';
   shop: Shop | null;
   candidates: { shop: Shop; score: number; evidence: Evidence[] }[];
 };

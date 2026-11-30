@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import { inspectPaste } from '../../../clipboard/inspect.ts';
 import type { ClipboardInspection } from '../../../clipboard/inspect.ts';
-import { shopNames, shops } from '../model.ts';
+import { shopNames, allShops } from '../model.ts';
 import './clipboard.css';
 
 export function ClipboardLinkCheck() {
@@ -22,8 +22,8 @@ export function ClipboardLinkCheck() {
       {result?.status === 'inspected' && <>
         <p>서식 포함: {result.hasHtml ? '있음' : '없음'} · 일반 글자: {result.hasPlainText ? '있음' : '없음'}</p>
         <p>일반 글자의 주소 {result.plainLinkCount}개 · 서식의 링크 {result.htmlLinkCount}개</p>
-        <ul>{shops.map(shop => <li key={shop}>{shopNames[shop]}: 링크 {result.shops[shop].links}개 · 상품 후보 {result.shops[shop].products}개</li>)}</ul>
-        <p>상품 후보는 알려진 주소 형식만 센 값이며 품목 연결 결과가 아닙니다. 아이스크림몰·이마트몰·교보문고는 상품 주소 형식 확인 전이라 링크 수만 참고해 주세요.</p>
+        <ul>{allShops.map(shop => <li key={shop}>{shopNames[shop]}: 링크 {result.shops[shop].links}개 · 상품 후보 {result.shops[shop].products}개{shop === 'coupang' ? ' (분석 준비 중 · 링크 수만 확인)' : ''}</li>)}</ul>
+        <p>상품 후보는 알려진 주소 형식만 센 값이며 품목 연결 결과가 아닙니다. 아이스크림몰·이마트몰·교보문고·쿠팡은 상품 주소 형식 확인 전이라 링크 수만 참고해 주세요.</p>
         {!result.hasHtml && <p>이번 복사에는 서식이 없습니다. 이 결과만으로 해당 쇼핑몰에서 링크를 복사할 수 없다고 단정할 수는 없습니다.</p>}
       </>}
     </div>

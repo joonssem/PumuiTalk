@@ -1,5 +1,17 @@
 # 개발 이어받기
 
+## 쿠팡 지원 준비·품목 직접 추가 제거 (2026-11-30)
+
+- 사용자 요청: 쿠팡 장바구니 지원 준비, main 통합, 쇼핑몰 장바구니에 먼저 담은 품목만 품의톡에서 사용. main 통합은 `33beeea`로 두 이력을 보존해 원격 반영했다. 이어서 main에서 준비·화면 정리를 진행했다.
+- 쿠팡 준비: `Shop`·화면 이름·초안 검증·V1 이름/재분석·출력 이름에 `coupang`을 연결했다. `Detection`의 `preparing`과 분석 경계 차단을 추가했다. 수동 쇼핑몰 지정으로 준비 상태를 우회하지 않으며 기존 혼합 차단을 유지한다. 실제 쿠팡 파서는 만들지 않았다.
+- 화면: 쿠팡은 분석 선택 비활성·준비 안내이며 바로가기는 사용 재개 확인 전 상태다. 기존 12월 자동 재개처럼 읽힐 수 있는 날짜 안내를 제거했다. HTML 진단은 쿠팡 허용 호스트 링크 개수만 표시하고 상품 후보·URL 자동 대응은 보류했다.
+- 사용자 정정 반영: 직접 추가는 초기 수동 입력 예외 기능이었지만 실제 업무 전제에 맞지 않아 UI·입력 상태·중복 검사·추가 처리·새 요청 초기화 참조를 제거했다. 소개와 빈 목록 안내를 장바구니 붙여넣기로 바꿨다. 분석 결과 수정·쇼핑몰 수동 판별·배송/예산 확인과 기존 초안 복구는 유지했다. 기존 `createManualItem`은 합성 테스트에서 사용하는 공통 품목 생성 도우미이며 구매 화면에서 더는 호출하지 않는다.
+- 재현·검증: 합성 쿠팡 준비 테스트 6개와 화면 기대값을 먼저 작성해 실패를 확인했다. 직접 추가 제거도 정적 화면에서 실패를 먼저 확인했다. 연결 후 전체 `npm test` 421개 통과·실패 0개·건너뜀 0개, `npm run build` 성공. 기존 메시지 검증의 미지원 쇼핑몰 예시가 쿠팡이어서 합성미지원몰로 변경했다. 타입 검사 중 남은 직접 추가 초기화 참조 1개를 찾아 제거한 뒤 빌드와 전체 테스트를 재확인했다. XLSX 청크 약 937kB 경고는 기존과 같다.
+- 주요 변경 파일: `src/parsers/{types,detectShop,index,shop-support}.ts`, `src/clipboard/inspect.ts`, `src/storage/purchase-draft.ts`, `src/messenger/format.ts`, `src/export/approval-data.ts`, `src/pages/purchase-request/{PurchaseRequest.tsx,model.ts,purchase-page.test.mjs,shops/ShopShortcuts.tsx,clipboard/ClipboardLinkCheck.tsx}`, `tests/parsers/{coupang-preparation,detectShop}.test.mjs`, `tests/messenger/purchaseMessage.test.mjs`.
+- 문서: `AGENTS.md`, PRD v0.4, DECISIONS·BACKLOG·ROADMAP·project_context 및 `docs/parser-specifications/{interface,coupang-preparation}.md`에 입력 경로와 준비/활성화 조건을 기록했다. 학교 자료·인증·원본 DB 접근이나 외부 전송·패키지 추가는 없다.
+- 미검증: 실제 쿠팡 장바구니의 가격·수량·선택·품절·배송 묶음·상품/옵션 ID·HTML 대응, 이번 변경의 실제 창/배율/키보드/스크린리더, 실제 젠투 송수신 및 구버전 앱, 학교 출력물·Windows 배포. 합성 스키마 왕복을 실제 쿠팡 분석 성공으로 취급하지 않는다.
+- 다음 단계: 쿠팡 사용 재개 후 직접 담은 테스트 상품의 복사본을 로컬 대조해 기대값부터 작성한다. 검증 전 준비 상태를 유지하고 기존 HTML 링크 확인을 병행한다. 품의 관리 수정 대기는 유지한다. 커밋·푸시는 main에서 진행하고 원격 HEAD와 작업 트리를 확인한다.
+
 ## main 통합 (2026-11-30)
 
 - 사용자 지시로 완료 브랜치 `feat/item-table`을 main으로 통합한다. 작업 시작 트리는 깨끗했다. 원격 `origin/main`은 README 제목만 있는 독립 초기 커밋 `ebc8013`이었으며 공통 조상이 없었다.

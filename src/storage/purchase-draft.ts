@@ -56,7 +56,7 @@ const arrayOf = (check: (value: unknown) => boolean) => (value: unknown) =>
   Array.isArray(value) && value.every(check);
 
 const itemFields = {
-  id: string, importBatchId: string, shop: oneOf('gmarket', 'iscreammall', 'elevenst', 'yes24', 'emart', 'kyobo'),
+  id: string, importBatchId: string, shop: oneOf('gmarket', 'iscreammall', 'elevenst', 'yes24', 'emart', 'kyobo', 'coupang'),
   seller: nullableString, productId: nullableString, productName: string, option: nullableString,
   productUrl: nullableString, quantity: (value: unknown) => value === null || (integer(value) && value > 0),
   unit: nullableString, selected: boolean, originalUnitPrice: nullableInteger, discountedUnitPrice: nullableInteger,

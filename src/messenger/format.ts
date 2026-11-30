@@ -88,7 +88,7 @@ export function parseDepartment(value: string): RequestDepartment | null {
 
 export const shopLabels: Record<Shop, string> = {
   gmarket: 'G마켓', iscreammall: '아이스크림몰', elevenst: '11번가', yes24: 'YES24',
-  emart: '이마트몰', kyobo: '교보문고',
+  emart: '이마트몰', kyobo: '교보문고', coupang: '쿠팡',
 };
 export const shopByLabel = new Map(Object.entries(shopLabels).map(([shop, label]) => [label, shop as Shop]));
 

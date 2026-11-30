@@ -1,7 +1,9 @@
 import type { PurchaseItem, Shop } from '../../parsers/types.ts';
 
-export const shopNames: Record<Shop, string> = { gmarket: 'G마켓', iscreammall: '아이스크림몰', elevenst: '11번가', yes24: 'YES24', emart: '이마트몰', kyobo: '교보문고' };
-export const shops = Object.keys(shopNames) as Shop[];
+export const shopNames: Record<Shop, string> = { gmarket: 'G마켓', iscreammall: '아이스크림몰', elevenst: '11번가', yes24: 'YES24', emart: '이마트몰', kyobo: '교보문고', coupang: '쿠팡' };
+export const allShops = Object.keys(shopNames) as Shop[];
+// 준비 중 쇼핑몰은 분석·바로가기에 활성 항목으로 노출하지 않는다.
+export const shops = allShops.filter(shop => shop !== 'coupang');
 const id = () => crypto.randomUUID();
 
 export function selectDraftItems(items: readonly PurchaseItem[]): PurchaseItem[] {

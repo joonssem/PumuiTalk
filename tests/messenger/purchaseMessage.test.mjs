@@ -185,7 +185,7 @@ test('edited values, unknown lines and inconsistent totals are flagged for revie
   assert.ok(codes(parsedExtra).includes('unrecognized-line'));
   assert.deepEqual(parsedExtra.unparsedLines, ['빨리 부탁드려요!']);
 
-  const badValue = parsePurchaseMessage(built.text.replace('쇼핑몰: G마켓', '쇼핑몰: 쿠팡'));
+  const badValue = parsePurchaseMessage(built.text.replace('쇼핑몰: G마켓', '쇼핑몰: 합성미지원몰'));
   assert.ok(codes(badValue).includes('invalid-value'));
   assert.equal(badValue.message.budgets[0].items[0].shop, null);
 

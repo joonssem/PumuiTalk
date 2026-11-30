@@ -1,4 +1,5 @@
 import type { Detection, Evidence, NormalizedInput, Shop } from './types.ts';
+import { isPreparingShop } from './shop-support.ts';
 
 // 점수 기준: 도메인 5, 고유 문구 3, 구조 패턴 2. 쇼핑몰별 규칙은 한 번씩만 가산한다.
 export const STRONG_SCORE = 5;
@@ -8,6 +9,11 @@ type Rule = { kind: string; pattern: RegExp; score: number };
 const host = (name: string) => new RegExp(`(?<![a-z0-9-])(?:[a-z0-9-]+\\.)*${name}`, 'i');
 
 const rules: Record<Shop, Rule[]> = {
+  coupang: [
+    // 식별만 준비한다. 실제 장바구니의 가격·수량·배송 문구는 아직 가정하지 않는다.
+    { kind: 'domain', pattern: /https?:\/\/(?:(?:www|m|cart)\.)?coupang\.com(?=[/:?#\s]|$)/i, score: 5 },
+    { kind: 'cart-name', pattern: /쿠팡\s*장바구니/, score: 5 },
+  ],
   emart: [
     { kind: 'domain', pattern: host('emart\\.ssg\\.com'), score: 5 },
     { kind: 'weekly', pattern: /쓱\s*주간배송/, score: 3 },
@@ -104,5 +110,5 @@ export function detectShop(input: NormalizedInput): Detection {
     && (second.score * 2 >= top.score || independentSignals(second.evidence) >= 2)) {
     return { status: 'mixed', shop: null, candidates };
   }
-  return { status: 'detected', shop: top.shop, candidates };
+  return { status: isPreparingShop(top.shop) ? 'preparing' : 'detected', shop: top.shop, candidates };
 }

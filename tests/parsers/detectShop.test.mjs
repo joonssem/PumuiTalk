@@ -42,10 +42,10 @@ test('returns uncertain with no candidates for empty or unrelated text', () => {
   assert.equal(detect('안녕하세요 오늘 회의 자료입니다.').status, 'uncertain');
 });
 
-test('returns unsupported for another shopping mall', () => {
+test('쿠팡은 지원 완료가 아닌 준비 상태로 식별한다', () => {
   const result = detect('https://www.coupang.com/vp/products/1\n쿠팡 장바구니\n3,000원');
-  assert.equal(result.status, 'unsupported');
-  assert.equal(result.shop, null);
+  assert.equal(result.status, 'preparing');
+  assert.equal(result.shop, 'coupang');
 });
 
 test('returns mixed when two shops have strong independent evidence', () => {

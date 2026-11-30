@@ -67,6 +67,7 @@ function shopOf(host: string): Shop | null {
   if (/(^|\.)i-?screammall\.(co\.kr|com)$/.test(host)) return 'iscreammall';
   if (host === 'emart.ssg.com') return 'emart';
   if (/(^|\.)kyobobook\.co\.kr$/.test(host)) return 'kyobo';
+  if (['coupang.com', 'www.coupang.com', 'm.coupang.com', 'cart.coupang.com'].includes(host)) return 'coupang';
   return null;
 }
 
@@ -89,6 +90,7 @@ export function inspectClipboard(plain: string, html: string): ClipboardInspecti
     gmarket: { links: 0, products: 0 }, iscreammall: { links: 0, products: 0 },
     elevenst: { links: 0, products: 0 }, yes24: { links: 0, products: 0 },
     emart: { links: 0, products: 0 }, kyobo: { links: 0, products: 0 },
+    coupang: { links: 0, products: 0 },
   };
   const products = new Map<Shop, Set<string>>();
   let htmlLinkCount = 0;
