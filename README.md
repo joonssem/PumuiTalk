@@ -11,5 +11,6 @@
 - [확정 사항](DECISIONS.md) · [개발 로드맵](ROADMAP.md) · [백로그](BACKLOG.md)
 - [파서 인터페이스](docs/parser-specifications/interface.md) · [이어받기](project_context.md)
 - [GitHub 5개 저장소 참고 검토](docs/research/github-reference-review.md)
+- [남은 작업 순서와 담당](docs/research/remaining-work-sequence.md)
 
 - [Codex·Claude Code 업무 분담](CLAUDE.md)

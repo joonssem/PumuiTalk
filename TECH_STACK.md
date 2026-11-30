@@ -5,13 +5,13 @@
 | OS | Windows 10.0.26300.9974 |
 | Node.js / npm | v26.13.1 / 11.20.0 실행 확인 |
 | Git | 2.56.1.windows.1 실행 확인 |
-| 웹 프로토타입 | React, TypeScript, Vite 후보. 도입 전 선택한 버전의 Node 호환성 확인 |
-| 테스트 | Vitest 후보. 브라우저와 분리된 파서·도메인 테스트 우선 |
-| 데스크톱 | Tauri 2, Rust, WebView2 후보. 현재 셸에서 rustc·cargo·cl.exe·msbuild.exe 탐색 실패. 설치 여부는 별도 확인 필요 |
+| 웹 프로토타입 | React 19.3.1, TypeScript 5.9.3, Vite 7.3.8 로컬 설치본 확인(2026-11-30). 루프백에서 실행 |
+| 테스트 | Node 내장 테스트 러너. 파서·도메인·저장·출력·정적 화면 테스트 및 별도 헤드리스 검증 |
+| 데스크톱 | Tauri 2, Rust, WebView2 예정. 2026-11-30 현재 셸과 사용자 기본 Rust 경로에서 rustc·cargo 미발견. 기본 VS Installer 경로도 없음. 다른 설치 경로의 존재 여부와 학교 PC 조건은 별도 확인 필요 |
 | SQLite | Rust 읽기 전용 라이브러리 후보. SQLite URI, WAL 연결과 오류 처리 검증 필요 |
-| 출력 | ExcelJS 또는 동등한 XLSX 라이브러리 후보. 문자열 안전성과 원화 숫자 서식 검증 필요 |
-| 앱 저장 | 버전이 있는 로컬 JSON |
+| 출력 | ExcelJS 4.4.0 로컬 설치·기본 XLSX/TSV 출력 구현. 학교 8열 양식 규칙과 실제 프로그램 검증은 남음 |
+| 앱 저장 | 현재 버전 있는 localStorage 초안·처리 체크. 운영용 로컬 JSON 파일·백업/복구는 구현 전 |
 
-Phase 1 착수 시 React/TypeScript/Vite/Vitest 중 적용 범위를 확정하고 Node 호환성, 공식 설치 절차, 라이선스와 유지보수 상태를 검토한다. 선택된 npm 패키지 설치에는 레지스트리 접속이 필요하다.
+위 설치 버전은 로컬 `node_modules`에서 확인한 값이며 향후 설치의 버전을 보장하지 않는다. 재현 설치는 저장된 lockfile을 따른다. 새 의존성을 도입할 때는 Node 호환성·공식 설치 절차·라이선스를 검토한다.
 
 데스크톱 통합 시 Rust Windows 도구 체인, MSVC C++ 빌드 도구, Windows SDK 및 WebView2 Runtime을 확인한다. 부재가 확인된 구성요소는 설치 범위와 권한 요구를 확인한 뒤 적용한다. 이번 세션에서는 패키지 설치와 시스템 설정 변경을 수행하지 않았다.
