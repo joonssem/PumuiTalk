@@ -540,11 +540,11 @@ export function PurchaseRequest() {
   return <div className="shell" ref={shellRef}>
     <header className="topbar"><div className="brand"><span className="brand-mark">품</span><span>품의톡<small>구매 요청</small></span></div><span className="local-badge"><span /> 내 컴퓨터에서 작업 중</span></header>
     <main className="layout">
-      <div className="page-intro"><div><p className="eyebrow">PURCHASE REQUEST</p><h1>구매할 물품을 모아보세요</h1><p>쇼핑몰 장바구니에 상품을 담은 뒤 복사해 붙여넣으세요.</p></div><div className="step-note"><span>1</span> 가져오기 <i /> <span>2</span> 확인하고 담기 <i /> <span>3</span> 목록 정리</div></div>
+      <div className="page-intro"><div><p className="eyebrow">PURCHASE REQUEST</p><h1>구매할 물품을 모아보세요</h1><p>쇼핑몰 장바구니에 상품을 담은 뒤 복사해 붙여넣으세요.</p></div><div className="step-note"><span>1</span> 붙여넣기·분석 <i /> <span>2</span> 확인하고 담기 <i /> <span>3</span> 예산·금액·배송비 확인 <i /> <span>4</span> 메시지 복사</div></div>
       <ShopShortcuts />
       <UsageGuide />
       <div className="columns with-steps"><StepRail steps={steps} /><div className="primary-column">
-        <section className="panel import-panel"><div className="panel-title"><div><div className="section-kicker">가져오기</div><h2>장바구니 붙여넣기</h2><p>한 번에 한 쇼핑몰의 장바구니씩 붙여넣어 분석하고 담아 주세요. 담은 뒤 다른 쇼핑몰을 이어서 붙여넣으면 같은 구매 목록에 함께 모입니다.</p></div><div className="section-icon" aria-hidden="true">▤</div></div>
+        <section className="panel import-panel"><div className="panel-title"><div><div className="section-kicker">1단계 · 붙여넣기·분석</div><h2>장바구니 붙여넣기</h2><p>한 번에 한 쇼핑몰의 장바구니씩 붙여넣어 분석하고 담아 주세요. 담은 뒤 다른 쇼핑몰을 이어서 붙여넣으면 같은 구매 목록에 함께 모입니다.</p></div><div className="section-icon" aria-hidden="true">▤</div></div>
           <label className="sr-only" htmlFor="cart-input">장바구니 내용</label><textarea id="cart-input" value={raw} aria-invalid={!!inputError} aria-describedby={inputError ? "cart-error" : undefined}
             onPaste={event => {
               const inspected = inspectPaste(event.clipboardData);
@@ -566,7 +566,7 @@ export function PurchaseRequest() {
           <ClipboardLinkCheck key={requestNumber} result={clipboardCheck.result} count={clipboardCheck.count} onClear={() => { setClipboardCheck(EMPTY_CLIPBOARD_CHECK); focusCartInput(); }} />
           <div className="import-actions"><label className="select-label">쇼핑몰 <select value={manualShop} onChange={e => { setManualShop(e.target.value as Shop | ''); if (analysis) setInputChanged(true); }}><option value="">자동 판별</option><ShopOptions includePreparing /></select></label>{raw.length > 0 && <button className="secondary" type="button" onClick={() => clearCartInput(false)}>입력란 비우기</button>}<button className="primary" type="button" onClick={analyze}>내용 분석하기</button></div>
         </section>
-        {analysis && <section className="panel results" id="analysis-results"><div className="section-heading"><div><div className="section-kicker">분석 결과</div><h2 ref={resultHeading} tabIndex={-1}>가져올 품목 확인</h2></div><a className="preview-link" href="#final-message">완성된 메시지 보기</a></div>
+        {analysis && <section className="panel results" id="analysis-results"><div className="section-heading"><div><div className="section-kicker">2단계 · 확인하고 담기</div><h2 ref={resultHeading} tabIndex={-1}>가져올 품목 확인</h2></div><a className="preview-link" href="#final-message">완성된 메시지 보기</a></div>
           {inputChanged && <p className="alert" role="status">입력이 바뀌었습니다. 아래는 이전 분석 결과입니다.</p>}
           {analysis.detection.status === 'preparing' ? <div className="alert" role="status">{COUPANG_PREPARATION_NOTICE}</div> : analysis.detection.status === 'mixed' ? <MixedShopNotice detection={analysis.detection} existingItemCount={listed.length} onEditInput={focusCartInput} onClearInput={() => clearCartInput(true)} /> : analysis.detection.status === 'unsupported' ? <AnalysisFailureNotice status="unsupported" /> : !analysis.parsed ? <AnalysisFailureNotice status="uncertain" /> : <><p className="result-note">{shopNames[analysis.shop!]} · 내용과 금액을 확인한 후 목록에 담아 주세요.</p><AnalysisReview drafts={drafts} warnings={analysis.parsed.warnings} onJump={showDraft} />
             {drafts.length === 0 ? <EmptyDraftsNotice onClose={closeAnalysis} /> : <>
@@ -587,7 +587,7 @@ export function PurchaseRequest() {
               <button className="primary add-button" type="button" disabled={chosen.length === 0} aria-describedby={chosen.length === 0 ? 'draft-selection-hint' : undefined} onClick={addDrafts}>{addLabel}</button>
             </>}</>}
         </section>}
-        <section key={requestNumber} className="panel list-panel" id="purchase-items"><div className="section-heading"><div><div className="section-kicker">구매 목록</div><h2 ref={listHeading} tabIndex={-1}>담아둔 품목 <span className="title-count">{listed.length}</span></h2><p>금액을 확인하고 예산을 정해 주세요. 상품 내용은 카드의 ‘상품 수정’에서 고쳐요.</p></div></div>
+        <section key={requestNumber} className="panel list-panel" id="purchase-items"><div className="section-heading"><div><div className="section-kicker">3단계 · 예산·금액·배송비 확인</div><h2 ref={listHeading} tabIndex={-1}>담아둔 품목 <span className="title-count">{listed.length}</span></h2><p>금액을 확인하고 예산을 정해 주세요. 상품 내용은 카드의 ‘상품 수정’에서 고쳐요.</p></div></div>
           <ImportNotes notes={importNotes} />
           {basisPlace === 'list' && basisControl}
           <div className="filters"><label className="search"><span aria-hidden="true">⌕</span><input aria-label="품목 검색" value={query} onChange={e => setQuery(e.target.value)} placeholder="상품명, 판매처, 옵션 검색" /></label><select aria-label="쇼핑몰 필터" value={shopFilter} onChange={e => setShopFilter(e.target.value as Shop | 'all')}><option value="all">전체 쇼핑몰</option><ShopOptions /></select><select aria-label="선택 상태 필터" value={selection} onChange={e => setSelection(e.target.value as typeof selection)}><option value="all">전체 상태</option><option value="selected">선택됨</option><option value="unselected">선택 안 됨</option></select></div>
@@ -619,7 +619,7 @@ export function PurchaseRequest() {
         <section className="panel"><h2>구매 요청 초안</h2><p>목록과 예산을 이 브라우저에 저장합니다. 붙여넣은 원문과 담기 전 품목은 저장하지 않습니다. 저장하지 않은 변경이나 담기 전 작업이 있으면 브라우저에 따라 새로고침·닫기 전에 확인창이 뜰 수 있습니다.</p><div className="draft-actions"><button type="button" className="secondary" onClick={saveDraft}>초안 저장</button><button type="button" className="secondary" onClick={startNewRequest}>새 요청</button></div><p role="status">{draftNotice}</p><p>'새 요청'은 목록을 비우고 새 요청번호를 만듭니다. 같은 요청을 고쳐 다시 보낼 때는 누르지 않습니다.</p></section>
       </aside></div>
       <section className="panel final-message" id="final-message" aria-labelledby="final-message-title">
-        <div className="section-kicker">마지막 단계</div>
+        <div className="section-kicker">4단계 · 메시지 복사</div>
         <h2 id="final-message-title">완성된 품의 메시지</h2>
         <p>메시지를 복사해 쿨메신저에서 품의 담당자에게 직접 보내세요.</p>
         {savedMessage && !savedMessage.ok && <p className="alert" role="alert">{savedMessage.message}</p>}

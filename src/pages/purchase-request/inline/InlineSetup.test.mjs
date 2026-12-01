@@ -128,17 +128,20 @@ test('보내기 전 확인은 남은 항목으로 가는 링크를 보이고 그
   } finally { await server.close(); }
 });
 
-test('진행 단계 목록은 상태 문구와 이동 버튼을 가진다', async () => {
+test('진행 단계 목록은 4단계 상태 문구와 이동 버튼을 가진다', async () => {
   const { server, mod } = await load();
   try {
     const steps = [
-      { id: 'budget', label: '예산 입력', status: 'current', detail: '입력 필요: 예산 1개' },
-      { id: 'check', label: '금액·배송비 확인', status: 'todo', detail: '확인 전: 배송비 2곳' },
+      { id: 'import', label: '붙여넣기·분석', status: 'done', detail: '완료' },
+      { id: 'add', label: '확인하고 담기', status: 'done', detail: '담은 품목 2개' },
+      { id: 'check', label: '예산·금액·배송비 확인', status: 'current', detail: '입력 필요: 예산 1개 · 확인 전: 배송비 2곳' },
+      { id: 'copy', label: '메시지 복사', status: 'todo', detail: '맨 아래에서 복사해 품의 담당자에게 직접 보내 주세요' },
     ];
     const rail = render(mod.StepRail, { steps });
     assert.match(rail, /aria-label="진행 단계"/);
+    assert.match(rail, /단계 3\/4 · 예산·금액·배송비 확인/);
     assert.match(rail, /aria-current="step"/);
-    assert.match(rail, /금액·배송비 확인/);
+    assert.match(rail, /예산·금액·배송비 확인/);
     assert.match(rail, /예산 1개/);
   } finally { await server.close(); }
 });

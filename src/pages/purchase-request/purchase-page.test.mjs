@@ -90,6 +90,11 @@ test('여러 쇼핑몰을 순서대로 가져오는 안내와 혼합 쇼핑몰 �
     const { PurchaseRequest, MixedShopNotice } = await server.ssrLoadModule('/src/pages/purchase-request/PurchaseRequest.tsx');
     const pageHtml = renderToStaticMarkup(React.createElement(PurchaseRequest));
     assert.match(pageHtml, /한 번에 한 쇼핑몰의 장바구니씩 붙여넣어/);
+    const stepNote = pageHtml.match(/<div class="step-note">[\s\S]*?<\/div>/)?.[0] ?? '';
+    for (const label of ['붙여넣기·분석', '확인하고 담기', '예산·금액·배송비 확인', '메시지 복사']) {
+      assert.ok(stepNote.includes(label), `상단 단계 안내에 ${label}이 있어야 한다`);
+    }
+    assert.match(pageHtml, /단계 1\/4 · 붙여넣기·분석/);
     const importSection = pageHtml.match(/<section class="panel import-panel"[\s\S]*?<\/section>/)?.[0] ?? '';
     assert.equal((importSection.match(/<textarea /g) ?? []).length, 1, '붙여넣기 영역에는 장바구니 입력칸 하나만 있어야 한다');
     assert.doesNotMatch(importSection, /링크 확인용 붙여넣기/);

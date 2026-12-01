@@ -1,5 +1,11 @@
 # 개발 이어받기
 
+## UI·UX 2단계: 요청자 진행 흐름 (2026-12-01)
+
+- PT_design이 합성 기대 실패 후 `PurchaseRequest.tsx`, `inline/InlineSetup.tsx`, `inline/inline-state.ts`와 관련 테스트를 변경했다. 붙여넣기·분석 → 확인하고 담기 → 예산·금액·배송비 확인 → 메시지 복사의 4단계로 진행 표시와 패널 표제를 통일했다. 미확인·담당자 맡김과 쇼핑몰별 누적 안내는 유지한다.
+- 관련 테스트 15개·전체 451개·타입 검사는 PT_design 보고, 표준 빌드는 PT_main 성공 확인. 기존 XLSX 청크 크기 경고 유지. 실제 창·스크린리더·물리 키보드는 미검증이다. 다음은 담당자 품목 표와 원문 접근을 정리하는 3단계다.
+
+
 ## UI·UX 1단계: 담기 전 작업 보호 (2026-12-01)
 
 - PT_design이 합성 재현과 기대 실패 후 `src/pages/purchase-request/unsaved.ts`, `new-request.ts`, `PurchaseRequest.tsx`, `shipping/ShippingControls.tsx` 및 해당 테스트를 수정했다. 원문·담기 전 결과의 이탈 경고, 초안 미저장 안내, 명시적 초기화와 분석 교체 확인, 오류 및 유료 배송비 부담 예산 안내를 추가했다. 기존 초안 형식과 업무 모드 상태는 유지한다.

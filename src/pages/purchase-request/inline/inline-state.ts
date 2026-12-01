@@ -45,7 +45,7 @@ export function sameSellerUngrouped(items: readonly PurchaseItem[], target: Purc
 }
 
 export type StepStatus = 'done' | 'current' | 'todo';
-export type StepInfo = { id: 'import' | 'add' | 'budget' | 'check' | 'copy'; label: string; status: StepStatus; detail: string };
+export type StepInfo = { id: 'import' | 'add' | 'check' | 'copy'; label: string; status: StepStatus; detail: string };
 export type StepInput = {
   hasAnalysis: boolean; draftCount: number; itemCount: number; selectedCount: number;
   budgetPending: number; amountPending: number; shippingPending: number; shippingDeferred: number; canCopy: boolean;
@@ -53,24 +53,27 @@ export type StepInput = {
   purposeMissing?: boolean;
 };
 
-/** 진행 단계. 처음 끝나지 않은 단계가 현재 단계이고, 복사 단계는 완료로 표시하지 않는다. */
+/** 진행 단계(4단계). 처음 끝나지 않은 단계가 현재 단계이고, 복사 단계는 완료로 표시하지 않는다. */
 export function buildSteps(input: StepInput): StepInfo[] {
   const none = input.selectedCount === 0;
   const importDone = input.hasAnalysis || input.itemCount > 0;
   const addDone = input.itemCount > 0 && input.draftCount === 0;
-  const budgetDone = !none && input.budgetPending === 0;
-  const checkDone = !none && input.amountPending === 0 && input.shippingPending === 0;
+  const checkDone = !none && input.budgetPending === 0 && input.amountPending === 0 && input.shippingPending === 0;
   const unchecked = [
     input.amountPending > 0 ? `금액 ${input.amountPending}개` : '',
     input.shippingPending > 0 ? `배송비 ${input.shippingPending}곳` : '',
   ].filter(Boolean).join(' · ');
-  const checkDetail = none ? '선택한 품목 없음' : unchecked ? `확인 전: ${unchecked}`
+  const pendingSummary = [
+    input.budgetPending > 0 ? `입력 필요: 예산 ${input.budgetPending}개` : '',
+    unchecked ? `확인 전: ${unchecked}` : '',
+  ].filter(Boolean).join(' · ');
+  const checkDetail = none ? '선택한 품목 없음' : pendingSummary
+    ? pendingSummary
     : input.shippingDeferred > 0 ? `담당자에게 맡김 ${input.shippingDeferred}곳` : '완료';
   const list: [StepInfo['id'], string, boolean, string][] = [
-    ['import', '붙여넣기·분석', importDone, input.draftCount > 0 ? `분석 결과 ${input.draftCount}개` : input.itemCount > 0 ? '완료' : '장바구니를 붙여넣어 주세요'],
-    ['add', '담기', addDone, input.draftCount > 0 ? `담기 전 ${input.draftCount}개` : input.itemCount > 0 ? `담은 품목 ${input.itemCount}개` : '담은 품목 없음'],
-    ['budget', '예산 입력', budgetDone, none ? '선택한 품목 없음' : input.budgetPending > 0 ? `입력 필요: 예산 ${input.budgetPending}개` : '완료'],
-    ['check', '금액·배송비 확인', checkDone, checkDetail],
+    ['import', '붙여넣기·분석', importDone, input.draftCount > 0 ? `분석 결과 ${input.draftCount}개` : input.itemCount > 0 ? '완료 · 다른 쇼핑몰도 이어서 추가 가능' : '장바구니를 붙여넣고 분석해 주세요'],
+    ['add', '확인하고 담기', addDone, input.draftCount > 0 ? `담기 전 ${input.draftCount}개 · 확인 후 담아 주세요` : input.itemCount > 0 ? `담은 품목 ${input.itemCount}개` : '담은 품목 없음'],
+    ['check', '예산·금액·배송비 확인', checkDone, checkDetail],
     ['copy', '메시지 복사', false, input.canCopy ? `${input.purposeMissing ? '구매 목적 비어 있음 · ' : ''}맨 아래에서 복사해 품의 담당자에게 직접 보내 주세요` : '품목을 담고 선택하면 메시지가 만들어집니다'],
   ];
   let currentSet = false;

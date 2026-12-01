@@ -179,8 +179,7 @@ const stepMark: Record<StepInfo['status'], string> = { done: 'âœ“', current: 'â—
 const stepTargets: Record<StepInfo['id'], readonly string[]> = {
   import: ['#cart-input'],
   add: ['#analysis-results h2', '#purchase-items h2'],
-  budget: [...targets.budget, '#purchase-items h2'],
-  check: [...targets.amount, ...targets.shipping, '#shipping-check h2', '#purchase-items h2'],
+  check: [...targets.budget, ...targets.amount, ...targets.shipping, '#purchase-items h2', '#shipping-check h2'],
   copy: ['#message-text'],
 };
 

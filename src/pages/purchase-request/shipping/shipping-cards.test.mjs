@@ -75,14 +75,18 @@ test('입력 필요(예산)와 확인 전(금액·배송비), 담당자에게 �
   assert.deepEqual([after.unchecked, after.deferred, after.deferredKeys], [2, 1, ['g']]);
 });
 
-test('진행 단계는 예산 입력과 금액·배송비 확인을 나누고, 맡긴 곳은 완료로 보되 알린다', () => {
+test('진행 단계는 4단계로 정렬되고 예산 입력과 금액·배송비 확인, 맡긴 곳을 함께 알린다', () => {
   const input = { hasAnalysis: false, draftCount: 0, itemCount: 4, selectedCount: 4, budgetPending: 0, amountPending: 1, shippingPending: 2, shippingDeferred: 0, canCopy: true };
   const mid = buildSteps(input);
-  assert.deepEqual(mid.map(step => step.id), ['import', 'add', 'budget', 'check', 'copy']);
-  assert.deepEqual(mid.map(step => step.status), ['done', 'done', 'done', 'current', 'todo']);
-  assert.match(mid[3].detail, /확인 전.*금액 1개.*배송비 2곳/);
+  assert.deepEqual(mid.map(step => step.id), ['import', 'add', 'check', 'copy']);
+  assert.deepEqual(mid.map(step => step.label), ['붙여넣기·분석', '확인하고 담기', '예산·금액·배송비 확인', '메시지 복사']);
+  assert.deepEqual(mid.map(step => step.status), ['done', 'done', 'current', 'todo']);
+  assert.match(mid[2].detail, /확인 전.*금액 1개.*배송비 2곳/);
   const done = buildSteps({ ...input, amountPending: 0, shippingPending: 0, shippingDeferred: 1 });
-  assert.equal(done[3].status, 'done');
-  assert.match(done[3].detail, /담당자에게 맡김 1곳/);
-  assert.match(buildSteps({ ...input, budgetPending: 2 })[2].detail, /입력 필요.*예산 2개/);
+  assert.equal(done[2].status, 'done');
+  assert.match(done[2].detail, /담당자에게 맡김 1곳/);
+  const withBudget = buildSteps({ ...input, budgetPending: 2 });
+  assert.equal(withBudget[2].status, 'current');
+  assert.match(withBudget[2].detail, /입력 필요: 예산 2개/);
+  assert.match(withBudget[2].detail, /확인 전: 금액 1개 · 배송비 2곳/);
 });
