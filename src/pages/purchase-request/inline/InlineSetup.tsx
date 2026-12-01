@@ -32,22 +32,23 @@ export function InlineBudget({ item, recentBudgets, favoriteBudgets, onAssignBud
   };
   const split = item.parentItemId !== null;
   const needed = item.selected && item.budgetId === null && !split;
+  const itemName = item.productName.trim() || '상품명 없는 품목';
   return <div className="inline-budget" ref={region} onKeyDownCapture={() => { keyboard.current = true; }} onPointerDownCapture={() => { keyboard.current = false; }}>
     <div className="inline-field" data-todo={needed ? 'true' : undefined}>
       <label htmlFor={id}>예산{needed && <span className="todo-tag">▲ 입력 필요</span>}</label>
-      <input id={id} aria-label={`${item.productName} 예산`} list={listId} value={text} placeholder="예산명 입력 또는 선택"
+      <input id={id} aria-label={`${itemName} 예산`} list={listId} value={text} placeholder="예산명 입력 또는 선택"
         data-need-focus={needed ? 'budget' : undefined}
         onChange={event => setText(event.target.value)} onBlur={commit}
         onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); commit(); } }} />
       <datalist id={listId}>{choices.map((choice, index) => <option key={`${choice.id ?? choice.name}-${index}`} value={choice.name} />)}</datalist>
     </div>
     {split
-      ? <button type="button" className="text-button" aria-label={`${item.productName} 분할 해제`} onClick={event => {
+      ? <button type="button" className="text-button" aria-label={`${itemName} 분할 해제`} onClick={event => {
         const doc = event.currentTarget.ownerDocument;
         restoreRemovedFocus(event.detail === 0 ? event.currentTarget : null, () => [doc.getElementById(`item-card-${item.parentItemId}`), doc.querySelector<HTMLElement>('#purchase-items h2')]);
         onClearSplit(item.parentItemId as string);
       }}>분할 해제</button>
-      : <button type="button" className="text-button" aria-expanded={open} aria-label={`${item.productName} 수량 분할`} onClick={() => setOpen(value => !value)}>{open ? '분할 닫기' : '수량 분할'}</button>}
+      : <button type="button" className="text-button" aria-expanded={open} aria-label={`${itemName} 수량 분할`} onClick={() => setOpen(value => !value)}>{open ? '분할 닫기' : '수량 분할'}</button>}
     {open && !split && <div className="inline-split">
       <SplitEditor item={item} onSplitItem={(itemId, allocations) => {
         const doc = region.current?.ownerDocument;
@@ -100,9 +101,10 @@ export function ItemShipping({ item, cards }: { item: PurchaseItem; cards: reado
     target?.scrollIntoView({ block: 'center' });
     target?.focus();
   };
+  const itemName = item.productName.trim() || '상품명 없는 품목';
   return <div className="inline-shipping" data-todo={status === 'pending' ? 'true' : undefined}><div className="inline-shipping-row">
     <span className="inline-chip" data-attention={status !== 'confirmed'}>{chip}</span>
-    <button type="button" className="text-button" aria-label={`${item.productName} ${action}`} onClick={jump}>{action}</button>
+    <button type="button" className="text-button" aria-label={`${itemName} ${action}`} onClick={jump}>{action}</button>
     {card.itemIds.length > 1 && <span className="inline-note">{card.itemIds.length}개 품목 묶음</span>}
   </div></div>;
 }

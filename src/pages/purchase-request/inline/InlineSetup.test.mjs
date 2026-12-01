@@ -49,6 +49,12 @@ test('품목 안 예산 칸과 분할 버튼은 품목별 이름으로 구분되
     const childHtml = render(mod.InlineBudget, { ...props, item: { ...item, id: 'p2', parentItemId: 'p1', budgetId: 'b', budgetName: '합성 예산' } });
     assert.match(childHtml, /분할 해제/);
     assert.doesNotMatch(childHtml, /data-need-focus/);
+    const unnamed = base('', { id: 'p3', quantity: 2 });
+    const unnamedBudget = render(mod.InlineBudget, { ...props, item: unnamed });
+    assert.match(unnamedBudget, /aria-label="상품명 없는 품목 예산"/);
+    assert.match(unnamedBudget, /aria-label="상품명 없는 품목 수량 분할"/);
+    const unnamedChild = render(mod.InlineBudget, { ...props, item: { ...unnamed, id: 'p4', parentItemId: 'p3', budgetId: 'b', budgetName: '합성 예산' } });
+    assert.match(unnamedChild, /aria-label="상품명 없는 품목 분할 해제"/);
   } finally { await server.close(); }
 });
 
@@ -67,6 +73,9 @@ test('품목 카드는 배송비 상태 한 줄과 확인 카드로 가는 버�
     assert.match(line(confirmations), /✓ 직접 확인함 · 3,000원/);
     assert.match(line([], deferShipping(groups, [item], [], [], 'g1').deferrals), /담당자에게 맡김/);
     assert.equal(render(mod.ItemShipping, { item: { ...item, selected: false }, cards: [] }), '');
+    const unnamedItem = base('', { id: 'g2', shippingGroupId: 'g2-grp', budgetId: 'b', budgetName: '합성 예산' });
+    const unnamedShip = render(mod.ItemShipping, { item: unnamedItem, cards: buildShippingCards([unnamedItem], [group('g2-grp', ['g2'])], [], []) });
+    assert.match(unnamedShip, /aria-label="상품명 없는 품목 배송비 확인하러 가기"/);
   } finally { await server.close(); }
 });
 

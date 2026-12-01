@@ -96,3 +96,27 @@ test('한 상품 한 줄로 보이고 펼친 줄에서만 기존 입력을 쓴�
     assert.match(none, /2개 중 1개 선택/);
   });
 });
+
+test('선택된 금액 확인 전 품목에는 확인 전 상태를 표시하고 확인된 품목·선택 해제 품목과 구분한다', async () => {
+  await withServer(async load => {
+    const { DraftList } = await load('/src/pages/purchase-request/draft-list/DraftList.tsx');
+    const partialList = [
+      item('추정선택', { selected: true, calculatedAmount: 12000, priceVerified: false, userVerified: false, warnings: [] }),
+      item('대조완료', { selected: true, calculatedAmount: 5000, priceVerified: true, warnings: [] }),
+      item('제외품목', { selected: false, calculatedAmount: 13000, priceVerified: false, warnings: [{ code: 'selection', message: '합성 제외' }] }),
+    ];
+    const html = render(DraftList, {
+      drafts: partialList, view: emptyDraftView, duplicates: new Set(), onView() {}, onChange() {}, renderDetail: () => null,
+    });
+    const rows = html.match(/<li[\s\S]*?<\/li>/g) ?? [];
+    assert.equal(rows.length, 3);
+    assert.match(rows[0], /합성 추정선택/);
+    assert.match(rows[0], /▲ 금액 확인 전/);
+    assert.match(rows[0], /data-state="review"/);
+    assert.match(rows[1], /합성 대조완료/);
+    assert.doesNotMatch(rows[1], /▲ 금액 확인 전/);
+    assert.match(rows[2], /합성 제외품목/);
+    assert.match(rows[2], /▲ 선택 확인/);
+    assert.doesNotMatch(rows[2], /▲ 금액 확인 전/);
+  });
+});

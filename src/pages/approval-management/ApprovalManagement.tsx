@@ -34,6 +34,38 @@ function receivedTime(request: Request) {
   return value && !Number.isNaN(Date.parse(value)) ? value : '미확인';
 }
 
+export type ProductLinkState =
+  | { status: 'none' }
+  | { status: 'safe'; href: string; host: string }
+  | { status: 'unsafe' };
+
+/** 수신 품목 URL을 검사해 안전한 http/https 주소만 링크 대상으로 허용한다. 자동 접속하지 않는다. */
+export function classifyProductUrl(raw: string | null): ProductLinkState {
+  if (raw === null) return { status: 'none' };
+  const trimmed = raw.trim();
+  if (trimmed === '') return { status: 'none' };
+  if (/[\u0000-\u0020\u007f]/.test(raw)) return { status: 'unsafe' };
+  try {
+    const url = new URL(trimmed);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return { status: 'unsafe' };
+    if (url.username !== '' || url.password !== '') return { status: 'unsafe' };
+    if (!url.hostname) return { status: 'unsafe' };
+    return { status: 'safe', href: url.href, host: url.hostname };
+  } catch {
+    return { status: 'unsafe' };
+  }
+}
+
+function ItemProductLink({ itemNumber, productName, rawUrl }: {
+  itemNumber: number; productName: string; rawUrl: string | null;
+}) {
+  const link = classifyProductUrl(rawUrl);
+  if (link.status === 'none') return <span className="am-sub">링크 없음</span>;
+  if (link.status === 'unsafe') return <span className="am-sub am-item-link--unsafe">링크 확인 필요 (열 수 없는 주소)</span>;
+  return <a className="am-item-link" href={link.href} target="_blank" rel="noopener noreferrer"
+    aria-label={`${itemNumber}번 ${productName} 상품 링크 열기 (${link.host}, 새 탭)`}>상품 링크 열기 <span aria-hidden="true">↗</span></a>;
+}
+
 function RequestChips({ request, completed }: { request: Request; completed: ReadonlySet<string> }) {
   const { status, warnings, checksum } = request.classified;
   const items = parsedMessage(request)?.budgets.flatMap(budget => budget.items) ?? [];
@@ -126,7 +158,7 @@ function RequestDetail({ request, itemNumbers, decision, onToggle, onDecision, h
             return <tr key={item.number} className={item.amount.status !== 'confirmed' ? 'am-flag' : undefined}>
             <td className="am-sel" data-l="내보내기 선택"><input type="checkbox" aria-label={item.number + '번 ' + item.productName + ' 내보내기 선택'}
               checked={itemNumbers.includes(item.number)} onChange={event => toggle([item.number], event.target.checked)} /></td>
-            <td data-l="상품명"><span className="am-name">{item.productName}</span>{item.option && <span className="am-sub">{item.option}</span>}</td>
+            <td data-l="상품명"><span className="am-name">{item.productName}</span>{item.option && <span className="am-sub">{item.option}</span>}<ItemProductLink itemNumber={item.number} productName={item.productName} rawUrl={item.productUrl} /></td>
             <td className="am-num" data-l="수량">{item.quantity === null ? '미확인' : item.quantity + (item.unit ?? '')}</td>
             <td className="am-num" data-l="상품금액">{item.amount.value === null ? '미확인' : item.amount.value.toLocaleString('ko-KR') + '원'}
               {item.amount.status === 'unconfirmed' && <span className="am-sub">확인 전</span>}</td>

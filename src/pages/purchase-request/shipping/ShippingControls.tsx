@@ -50,7 +50,7 @@ function Evidence({ card }: { card: ShippingCard }) {
 }
 
 /** 표시값·무료·직접 입력 중에서 고른다. 미리 골라 두지 않는다. */
-function ChoiceForm({ card, label, value, offerFree, onConfirm }: {
+export function ChoiceForm({ card, label, value, offerFree, onConfirm }: {
   card: ShippingCard; label: string; value: number | null; offerFree: boolean; onConfirm: (fee: number, budgetId: string | null) => Result;
 }) {
   const name = useId();
@@ -76,9 +76,11 @@ function ChoiceForm({ card, label, value, offerFree, onConfirm }: {
       <div className="ship-option">
         <label><input type="radio" name={name} checked={choice === 'custom'} onChange={() => pick('custom')} />직접 입력</label>
         <input type="text" inputMode="numeric" aria-label={`${label} 배송비 직접 입력 (원)`} placeholder="원" value={custom}
-          onChange={event => { setCustom(event.target.value); pick('custom'); }} />
+          onChange={event => { setCustom(event.target.value); pick('custom'); }}
+          onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); submit(); } }} />
       </div>
     </fieldset>
+    {card.requireBudget && <p className="ship-budget-note">유료 배송비를 선택하면 부담 예산을 함께 지정해야 합니다. 무료(0원)는 예산 지정 없이 확인할 수 있습니다.</p>}
     {card.requireBudget && choice !== 'free' && <label className="ship-budget">부담 예산
       <select aria-label={`${label} 부담 예산`} value={card.budgets.some(entry => entry.id === budget) ? budget : ''}
         onChange={event => { setBudget(event.target.value); setError(''); }}>

@@ -73,8 +73,12 @@ function shopOf(host: string): Shop | null {
 
 function productKey(shop: Shop, url: URL): string | null {
   switch (shop) {
-    case 'gmarket': return (/^\d+$/.test(url.searchParams.get('goodscode') ?? '') ? url.searchParams.get('goodscode') : null)
-      ?? /^\/item\/(\d+)\/?$/i.exec(url.pathname)?.[1] ?? null;
+    case 'gmarket': {
+      const ids = [...url.searchParams].filter(([key]) => key.toLowerCase() === 'goodscode');
+      if (ids.length > 1) return null;
+      return (ids.length === 1 && /^\d+$/.test(ids[0][1]) ? ids[0][1] : null)
+        ?? /^\/item\/(\d+)\/?$/i.exec(url.pathname)?.[1] ?? null;
+    }
     case 'elevenst': return /^\/products\/(\d+)\/?$/i.exec(url.pathname)?.[1]
       ?? ['prdNo', 'productNo'].map(key => url.searchParams.get(key)).find(value => value !== null && /^\d+$/.test(value)) ?? null;
     case 'yes24': return /^\/(?:Product\/)?Goods\/(\d+)\/?$/i.exec(url.pathname)?.[1] ?? null;

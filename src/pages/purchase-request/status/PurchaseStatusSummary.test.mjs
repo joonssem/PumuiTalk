@@ -28,6 +28,17 @@ test('전달된 행을 그대로 집계하고 미확인 금액과 미지정 예�
       assert.match(renderToStaticMarkup(React.createElement(PurchaseItemStatus, { item })), /금액 확인됨.*예산 지정됨/);
     }
     assert.equal((renderToStaticMarkup(React.createElement(PurchaseStatusSummary, { items: [] })).match(/0개/g) ?? []).length, 3);
+
+    const chosenOnly = renderToStaticMarkup(React.createElement(PurchaseStatusSummary, {
+      items: [{ ...base, calculatedAmount: 12000, selected: true, priceVerified: false }],
+      countLabel: '담을 품목 (선택)',
+      totalCount: 6,
+      label: '담을 품목 상태 요약',
+    }));
+    assert.match(chosenOnly, /aria-label="담을 품목 상태 요약"/);
+    assert.match(chosenOnly, /담을 품목 \(선택\)<\/dt><dd>1개 \/ 전체 6개/);
+    assert.match(chosenOnly, /금액 확인 전<\/dt><dd>1개/);
+    assert.match(chosenOnly, /예산 미지정<\/dt><dd>1개/);
   } finally {
     await server.close();
   }

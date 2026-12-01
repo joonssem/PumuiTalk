@@ -1,4 +1,5 @@
 import React, { useId } from 'react';
+import { isAmountConfirmed } from '../../../domain/purchase/amount.ts';
 import type { PurchaseItem } from '../../../parsers/types.ts';
 import { editItem } from '../model.ts';
 import { reviewAnchor, reviewLabels } from '../review/AnalysisReview.tsx';
@@ -25,9 +26,12 @@ function Row({ item, open, duplicate, onToggle, onChange, renderDetail }: {
   const detailId = useId();
   const name = item.productName || '상품명 없는 품목';
   const full = item.option ? `${name} 옵션 ${item.option}` : name;
+  const warningLabels = reviewLabels(item.warnings);
+  const unconfirmedAmount = item.selected && !isAmountConfirmed(item);
   const flags = [
     ...(item.productName.trim() ? [] : ['상품명 입력 필요']),
-    ...reviewLabels(item.warnings),
+    ...warningLabels,
+    ...(unconfirmedAmount && !warningLabels.includes('금액 확인') ? ['금액 확인 전'] : []),
     ...(duplicate && item.selected ? ['중복 후보'] : []),
   ];
   return <li id={reviewAnchor(item.id)} tabIndex={-1} data-state={flags.length ? 'review' : undefined} data-selected={item.selected}>

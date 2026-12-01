@@ -5,6 +5,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 import { createPurchaseDraftStore, PURCHASE_DRAFT_KEY } from '../../storage/purchase-draft.ts';
+import { analyzeCart } from '../../parsers/index.ts';
 import { createManualItem } from './model.ts';
 
 const priced = (id, over = {}) => ({ ...createManualItem('gmarket', `합성 ${id}`), id, quantity: 1, discountedUnitPrice: 1000, calculatedAmount: 1000, userVerified: true, budgetId: 'b', budgetName: '합성 예산', shippingFeeConfirmed: true, ...over });
@@ -54,6 +55,104 @@ test('구매 화면은 쇼핑몰 바로가기와 빼 둔 상품·빈 구매 목�
     assert.doesNotMatch(html.match(/<textarea id="message-text"[^>]*>[\s\S]*?<\/textarea>/)[0], /합성 뺀/);
   } finally {
     delete globalThis.window;
+    await server.close();
+  }
+});
+
+test('ItemCard는 상품명 없는 품목의 선택 이름과 수량/단가 누락 초점 대상을 정확히 연결한다', async () => {
+  const server = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, ws: false }, appType: 'custom' });
+  try {
+    const { ItemCard, EmptyDraftsNotice } = await server.ssrLoadModule('/src/pages/purchase-request/PurchaseRequest.tsx');
+    const missingQty = { ...createManualItem('gmarket', ''), id: 'q1', quantity: null, discountedUnitPrice: 1000, calculatedAmount: null };
+    const qtyHtml = renderToStaticMarkup(React.createElement(ItemCard, { item: missingQty, onChange() {}, onRemove() {} }));
+    assert.match(qtyHtml, /<span class="sr-only">상품명 없는 품목 선택<\/span>/);
+    assert.match(qtyHtml, /aria-label="상품명 없는 품목 상태"/);
+    assert.match(qtyHtml, /수량<input[^>]*data-need-focus="amount"/);
+    assert.doesNotMatch(qtyHtml, /단가[^<]*<span[^>]*>원<\/span><input[^>]*data-need-focus="amount"/);
+
+    const missingPrice = { ...createManualItem('gmarket', '합성 단가 누락'), id: 'p1', quantity: 2, discountedUnitPrice: null, calculatedAmount: null };
+    const priceHtml = renderToStaticMarkup(React.createElement(ItemCard, { item: missingPrice, onChange() {}, onRemove() {} }));
+    assert.doesNotMatch(priceHtml, /수량<input[^>]*data-need-focus="amount"/);
+    assert.match(priceHtml, /단가[^<]*<span[^>]*>원<\/span><input[^>]*data-need-focus="amount"/);
+
+    assert.equal(typeof EmptyDraftsNotice, 'function', '품목이 0개 남았을 때의 안내 컴포넌트가 있어야 한다');
+    const emptyDraftsHtml = renderToStaticMarkup(React.createElement(EmptyDraftsNotice, { onClose() {} }));
+    assert.match(emptyDraftsHtml, /가져올 품목이 없습니다/);
+    assert.match(emptyDraftsHtml, />분석 결과 닫기<\/button>/);
+  } finally {
+    await server.close();
+  }
+});
+
+test('여러 쇼핑몰을 순서대로 가져오는 안내와 혼합 쇼핑몰 경고를 명확히 표시한다', async () => {
+  const server = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, ws: false }, appType: 'custom' });
+  try {
+    const { PurchaseRequest, MixedShopNotice } = await server.ssrLoadModule('/src/pages/purchase-request/PurchaseRequest.tsx');
+    const pageHtml = renderToStaticMarkup(React.createElement(PurchaseRequest));
+    assert.match(pageHtml, /한 번에 한 쇼핑몰의 장바구니씩 붙여넣어/);
+    const importSection = pageHtml.match(/<section class="panel import-panel"[\s\S]*?<\/section>/)?.[0] ?? '';
+    assert.equal((importSection.match(/<textarea /g) ?? []).length, 1, '붙여넣기 영역에는 장바구니 입력칸 하나만 있어야 한다');
+    assert.doesNotMatch(importSection, /링크 확인용 붙여넣기/);
+
+    // #cart-input의 onPaste는 preventDefault를 호출하지 않아 브라우저 기본 텍스트 삽입·선택영역·IME를 보존한다.
+    let tree;
+    const Harness = () => { tree = PurchaseRequest(); return tree; };
+    renderToStaticMarkup(React.createElement(Harness));
+    const findCartInput = node => {
+      if (Array.isArray(node)) return node.map(findCartInput).find(Boolean);
+      if (!React.isValidElement(node)) return undefined;
+      if (node.type === 'textarea' && node.props.id === 'cart-input') return node;
+      return findCartInput(node.props.children);
+    };
+    const cartInput = findCartInput(tree);
+    assert.ok(cartInput, '#cart-input textarea가 있어야 한다');
+    assert.equal(typeof cartInput.props.onPaste, 'function');
+    let prevented = false;
+    cartInput.props.onPaste({
+      preventDefault() { prevented = true; },
+      clipboardData: { getData: type => type === 'text/html' ? '<a href="https://item.gmarket.co.kr/Item?goodscode=123">합성</a>' : '합성' },
+    });
+    assert.equal(prevented, false, 'onPaste에서 preventDefault를 호출하면 안 된다');
+
+    assert.equal(typeof MixedShopNotice, 'function', '혼합 쇼핑몰 안내 컴포넌트가 있어야 한다');
+    const mixedInput = [
+      '[합성문구 이동](https://minishop.gmarket.co.kr/synthetic)',
+      '상품명 [합성 공책](https://item.gmarket.co.kr/Item?goodscode=100001)',
+      '상품수량 1개',
+      '12,000원',
+      'YES24 장바구니',
+      '상품명 [합성 도서](https://www.yes24.com/Product/Goods/200002)',
+      '수량 1개 15,000원',
+    ].join('\n');
+    const analyzed = analyzeCart(mixedInput, { importBatchId: 'synth-mix', importedAt: '2026-12-01T00:00:00.000Z' });
+    assert.equal(analyzed.detection.status, 'mixed');
+
+    const withExisting = renderToStaticMarkup(React.createElement(MixedShopNotice, {
+      detection: analyzed.detection, existingItemCount: 2, onEditInput() {}, onClearInput() {},
+    }));
+    assert.match(withExisting, /role="alert"/);
+    assert.match(withExisting, /여러 쇼핑몰 내용이 함께 들어 있어 한 번에 분석하지 않았습니다/);
+    assert.match(withExisting, /함께 감지된 쇼핑몰:.*G마켓/);
+    assert.match(withExisting, /함께 감지된 쇼핑몰:.*YES24/);
+    assert.match(withExisting, /이미 담아둔 품목 2개와 현재 입력란의 내용은 그대로 유지했습니다/);
+    assert.match(withExisting, /입력란에서 직접 정리하기/);
+    assert.match(withExisting, /입력란 비우고 새로 붙여넣기/);
+
+    const withoutExisting = renderToStaticMarkup(React.createElement(MixedShopNotice, {
+      detection: analyzed.detection, existingItemCount: 0, onEditInput() {}, onClearInput() {},
+    }));
+    assert.match(withoutExisting, /현재 입력란의 내용은 지우지 않고 그대로 두었습니다/);
+    assert.doesNotMatch(withoutExisting, /이미 담아둔 품목/);
+
+    const { AnalysisFailureNotice } = await server.ssrLoadModule('/src/pages/purchase-request/PurchaseRequest.tsx');
+    assert.equal(typeof AnalysisFailureNotice, 'function', '분석 실패 알림 컴포넌트가 있어야 한다');
+    const unsupportedHtml = renderToStaticMarkup(React.createElement(AnalysisFailureNotice, { status: 'unsupported' }));
+    assert.match(unsupportedHtml, /role="alert"/);
+    assert.match(unsupportedHtml, /지원하지 않는 쇼핑몰입니다/);
+    const uncertainHtml = renderToStaticMarkup(React.createElement(AnalysisFailureNotice, { status: 'uncertain' }));
+    assert.match(uncertainHtml, /role="alert"/);
+    assert.match(uncertainHtml, /쇼핑몰을 확실히 판별하지 못했습니다/);
+  } finally {
     await server.close();
   }
 });

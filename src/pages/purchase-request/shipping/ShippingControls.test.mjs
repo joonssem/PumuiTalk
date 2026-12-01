@@ -84,6 +84,8 @@ test('그 밖의 사유는 표시값·무료·직접 입력을 기본 선택 없
     assert.match(budgets, /부담 예산 선택/);
     assert.match(budgets, /합성 예산 B/);
     assert.match(budgets, /여러 예산에 걸친 배송비/);
+    assert.match(budgets, /유료 배송비를 선택하면 부담 예산을 함께 지정해야 합니다/);
+    assert.doesNotMatch(partial, /유료 배송비를 선택하면 부담 예산을 함께 지정해야 합니다/);
   } finally { await server.close(); }
 });
 
@@ -138,5 +140,30 @@ test('그룹 없는 무료배송과 배송 정보 없는 품목, 직접 입력 �
     assert.equal(manualHtml.match(/type="radio"/g).length, 2);
     // 전체를 한 번에 확인하는 버튼은 없다.
     assert.doesNotMatch(pending + none, />(전체|모두)[^<]*확인[^<]*<\/button>/);
+  } finally { await server.close(); }
+});
+
+test('배송비 직접 입력 칸은 조합 중이 아닌 Enter 키로 확인을 실행할 수 있다', async () => {
+  const server = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] },
+    server: { middlewareMode: true, ws: false }, appType: 'custom' });
+  try {
+    const { ChoiceForm } = await server.ssrLoadModule('/src/pages/purchase-request/shipping/ShippingControls.tsx');
+    assert.equal(typeof ChoiceForm, 'function', 'ChoiceForm이 export되어야 한다');
+    const card = buildShippingCards([one], [{ ...group, displayedFee: null }], [], [])[0];
+    let element;
+    const Harness = () => {
+      element = ChoiceForm({ card, label: '배송비 1', value: null, offerFree: true, onConfirm: () => ({ ok: true }) });
+      return element;
+    };
+    renderToStaticMarkup(React.createElement(Harness));
+    const findInput = node => {
+      if (Array.isArray(node)) return node.map(findInput).find(Boolean);
+      if (!React.isValidElement(node)) return undefined;
+      if (node.type === 'input' && node.props.inputMode === 'numeric') return node;
+      return findInput(node.props.children);
+    };
+    const customInput = findInput(element);
+    assert.ok(customInput, '직접 입력 칸이 있어야 한다');
+    assert.equal(typeof customInput.props.onKeyDown, 'function', '직접 입력 칸에 Enter 제출 핸들러가 있어야 한다');
   } finally { await server.close(); }
 });

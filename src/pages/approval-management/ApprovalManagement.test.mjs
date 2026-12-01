@@ -68,3 +68,67 @@ test('합성 수신 목록에 상태를 구분하고 상세에서 원문을 텍�
     await server.close();
   }
 });
+
+test('품의 관리 품목 표는 안전한 http/https 링크만 새 탭 링크로 표시하고 위험 주소와 링크 없음을 구분한다', async () => {
+  const server = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] },
+    server: { middlewareMode: true, ws: false }, appType: 'custom' });
+  try {
+    const { ApprovalManagement, classifyProductUrl } = await server.ssrLoadModule('/src/pages/approval-management/ApprovalManagement.tsx');
+    assert.equal(typeof classifyProductUrl, 'function', 'URL 안전 판별 함수가 있어야 한다');
+
+    assert.deepEqual(classifyProductUrl('https://item.gmarket.co.kr/Item?goodscode=123456'), {
+      status: 'safe', href: 'https://item.gmarket.co.kr/Item?goodscode=123456', host: 'item.gmarket.co.kr',
+    });
+    assert.deepEqual(classifyProductUrl('http://www.11st.co.kr/products/456?a=1&b=2#top'), {
+      status: 'safe', href: 'http://www.11st.co.kr/products/456?a=1&b=2#top', host: 'www.11st.co.kr',
+    });
+    for (const empty of [null, '', '   ']) {
+      assert.deepEqual(classifyProductUrl(empty), { status: 'none' });
+    }
+    for (const bad of [
+      'javascript:alert(1)',
+      'data:text/html,<script>1</script>',
+      'file:///C:/synthetic.txt',
+      'https://user:secret@example.test/item/1',
+      'https://user@example.test/item/1',
+      'https://example.test/item\n1',
+      'https://example.test/item\u00001',
+      'https://example.test/item 1',
+      'not-a-url',
+    ]) {
+      assert.deepEqual(classifyProductUrl(bad), { status: 'unsafe' }, bad);
+    }
+
+    const mk = (name, url) => ({ ...createManualItem('gmarket', name), budgetId: 'b1', budgetName: '합성 예산', productUrl: url });
+    const built = buildPurchaseMessage({
+      purpose: '합성 링크 표시 검증',
+      requestId: 'TEST-PT5-LINK',
+      items: [
+        mk('합성 정상 상품', 'https://item.gmarket.co.kr/Item?goodscode=123456'),
+        mk('합성 악성 스킴', 'javascript:alert(1)'),
+        mk('합성 계정 포함', 'https://user:pw@example.test/item/2'),
+        mk('합성 제어문자', 'https://example.test/item\n3'),
+        mk('합성 미제공 상품', null),
+      ],
+      shippingGroups: [],
+    });
+    assert.ok(built.ok);
+    const html = renderToStaticMarkup(React.createElement(ApprovalManagement, {
+      messages: [{ message: { sourceId: 'synthetic', messageKey: 'm-link', title: '(품의) 합성 링크 표시 검증', body: built.text }, receivedAt: '2026-12-01T00:00:00Z' }],
+    }));
+    const table = html.match(/<table class="am-items"[\s\S]*?<\/table>/)?.[0] ?? '';
+    assert.ok(table, '품목 표가 있어야 한다');
+    // 안전한 링크 1개만 <a>로 렌더링되고 새 탭·noopener noreferrer와 품목별 접근 이름을 가진다.
+    assert.equal((table.match(/<a /g) ?? []).length, 1);
+    assert.match(table, /href="https:\/\/item\.gmarket\.co\.kr\/Item\?goodscode=123456"/);
+    assert.match(table, /target="_blank" rel="noopener noreferrer"/);
+    assert.match(table, /aria-label="1번 합성 정상 상품 상품 링크 열기 \(item\.gmarket\.co\.kr, 새 탭\)"/);
+    // 위험한 주소 3건은 링크로 만들지 않고 확인 필요로 표시하며 원문 스킴/계정정보를 표에 노출하지 않는다.
+    assert.doesNotMatch(table, /javascript:|user:pw|example\.test/);
+    assert.equal((table.match(/링크 확인 필요/g) ?? []).length, 3);
+    // 링크 없는 품목 1건은 링크 없음으로 표시한다.
+    assert.equal((table.match(/링크 없음/g) ?? []).length, 1);
+  } finally {
+    await server.close();
+  }
+});

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createPurchaseDraftStore, PURCHASE_DRAFT_KEY } from '../../storage/purchase-draft.ts';
 import { createManualItem } from './model.ts';
-import { requestNewDraft } from './new-request.ts';
+import { clearInputConfirmMessage, replaceAnalysisConfirmMessage, requestNewDraft } from './new-request.ts';
 
 const A = { id: 'b-a', name: '합성 예산A' };
 const B = { id: 'b-b', name: '합성 예산B' };
@@ -82,4 +82,28 @@ test('저장에 실패해도 새 요청은 시작하고 옛 초안이 다시 열
     assert.match(result.notice, text);
     assert.match(result.notice, /새로고침/);
   }
+});
+
+test('새 요청·분석 교체·입력 비우기는 담기 전 작업이 손실될 때 구체적으로 알린다', () => {
+  const store = createPurchaseDraftStore(memory());
+  // 원문만 남아 있는 상태에서 새 요청 취소 시 보호
+  const rawOnlyDialog = asked(false);
+  assert.equal(requestNewDraft(current(), store, rawOnlyDialog.confirm, { raw: '합성 원문', draftCount: 0 }), null);
+  assert.match(rawOnlyDialog.messages[0], /입력란에 붙여넣은 원문도 함께 비워집니다/);
+
+  // 담기 전 분석 결과와 원문이 모두 있을 때
+  const bothDialog = asked(false);
+  assert.equal(requestNewDraft(current(), store, bothDialog.confirm, { raw: '합성 원문', draftCount: 2 }), null);
+  assert.match(bothDialog.messages[0], /붙여넣은 원문과 담기 전 분석 결과 2개도 함께 비워집니다/);
+
+  // 분석 교체 확인: 담기 전 결과가 있을 때만 확인 문구 반환
+  assert.equal(replaceAnalysisConfirmMessage(0), null);
+  assert.match(replaceAnalysisConfirmMessage(3), /담기 전 분석 결과 3개/);
+
+  // 입력 비우기 확인: 원문이 있을 때만 확인 문구 반환
+  assert.equal(clearInputConfirmMessage('', 0, false), null);
+  assert.equal(clearInputConfirmMessage('   ', 0, false), null);
+  assert.match(clearInputConfirmMessage('합성 원문', 0, false), /입력란에 붙여넣은 원문을 비울까요/);
+  assert.match(clearInputConfirmMessage('합성 원문', 2, false), /담기 전 분석 결과 2개는 그대로 남고/);
+  assert.match(clearInputConfirmMessage('합성 원문', 0, true), /혼합 경고가 발생한 입력란 원문을 비우고/);
 });

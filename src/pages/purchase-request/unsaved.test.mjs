@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createPurchaseDraftStore } from '../../storage/purchase-draft.ts';
 import { createManualItem } from './model.ts';
-import { draftFingerprint, hasUnsavedChanges, watchLeave } from './unsaved.ts';
+import { appendPendingSaveHint, draftFingerprint, hasPendingImportWork, hasUnsavedChanges, shouldWarnBeforeLeave, watchLeave } from './unsaved.ts';
 
 const empty = () => ({ items: [], purpose: '', recentBudgets: [], favoriteBudgets: [], requestNumber: 'PT-a', requestDepartment: null, shippingGroups: [], shippingConfirmations: [], shippingDeferrals: [] });
 
@@ -50,4 +50,31 @@ test('변경이 있을 때만 beforeunload를 듣고 정리하면 해제한다',
   assert.equal(event.returnValue, '');
   stop();
   assert.equal(listeners.size, 0);
+});
+
+test('담기 전 원문이나 분석 결과가 남아 있으면 저장된 목록과 별개로 이탈 경고 대상이다', () => {
+  const savedDraft = { ...empty(), items: [createManualItem('gmarket', '합성 저장 품목')] };
+  const savedPrint = draftFingerprint(savedDraft);
+  // 저장된 목록만 있고 담기 전 작업이 없으면 경고하지 않는다.
+  assert.equal(hasPendingImportWork('', 0), false);
+  assert.equal(hasPendingImportWork('   ', 0), false);
+  assert.equal(shouldWarnBeforeLeave(savedDraft, savedPrint, { raw: '', draftCount: 0 }), false);
+  // 원문만 있어도 경고한다.
+  assert.equal(hasPendingImportWork('합성 장바구니 원문', 0), true);
+  assert.equal(shouldWarnBeforeLeave(empty(), null, { raw: '합성 장바구니 원문', draftCount: 0 }), true);
+  assert.equal(shouldWarnBeforeLeave(savedDraft, savedPrint, { raw: '합성 장바구니 원문', draftCount: 0 }), true);
+  // 담기 전 분석 결과만 있어도 경고한다.
+  assert.equal(hasPendingImportWork('', 2), true);
+  assert.equal(shouldWarnBeforeLeave(savedDraft, savedPrint, { raw: '', draftCount: 2 }), true);
+});
+
+test('초안 저장 안내에 담기 전 작업 미저장 안내를 덧붙인다', () => {
+  const base = '이 브라우저에 초안을 저장했습니다.';
+  assert.equal(appendPendingSaveHint(base, { raw: '', draftCount: 0 }), base);
+  const withDrafts = appendPendingSaveHint(base, { raw: '합성 원문', draftCount: 3 });
+  assert.match(withDrafts, /담기 전 분석 결과 3개는 초안에 저장되지 않습니다/);
+  assert.match(withDrafts, /먼저 목록에 담아 주세요/);
+  const withRawOnly = appendPendingSaveHint(base, { raw: '합성 원문', draftCount: 0 });
+  assert.match(withRawOnly, /붙여넣은 원문은 초안에 저장되지 않습니다/);
+  assert.match(withRawOnly, /분석 후 목록에 담아 주세요/);
 });

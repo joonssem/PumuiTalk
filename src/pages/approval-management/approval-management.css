@@ -93,6 +93,8 @@
 .am-items tr.am-flag td{background:#fffcf3}
 .am-name{font-weight:700;overflow-wrap:anywhere;word-break:keep-all}
 .am-sub{display:block;font-size:.78rem;color:var(--am-muted);margin-top:2px}
+.am-item-link{display:inline-block;margin-top:4px;font-size:.82rem;font-weight:700;color:var(--am-brand-ink);text-decoration:underline;overflow-wrap:anywhere}
+.am-item-link--unsafe{color:var(--am-err-ink);font-weight:700}
 .am-ship-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .am-ship-list>li{display:flex;flex-wrap:wrap;gap:6px 12px;justify-content:space-between}
 

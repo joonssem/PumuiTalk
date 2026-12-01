@@ -14,6 +14,33 @@ export function hasUnsavedChanges(draft: PurchaseDraft, savedFingerprint: string
   return hasContent && draftFingerprint(draft) !== savedFingerprint;
 }
 
+export type PendingImportWork = { raw: string; draftCount: number };
+
+/** 담기 전 입력 원문이나 분석 결과가 남아 있는지 확인한다. 초안 저장 대상과 별도로 판단한다. */
+export function hasPendingImportWork(raw: string, draftCount: number): boolean {
+  return raw.trim() !== '' || draftCount > 0;
+}
+
+/** 저장하지 않은 초안 변경 또는 담기 전 작업이 남아 있으면 이탈 경고 대상으로 본다. */
+export function shouldWarnBeforeLeave(
+  draft: PurchaseDraft,
+  savedFingerprint: string | null,
+  pending: PendingImportWork,
+): boolean {
+  return hasUnsavedChanges(draft, savedFingerprint) || hasPendingImportWork(pending.raw, pending.draftCount);
+}
+
+/** 초안 저장 결과에 담기 전 작업 미저장 안내를 덧붙인다. 원문과 분석 결과는 저장하거나 버리지 않는다. */
+export function appendPendingSaveHint(baseNotice: string, pending: PendingImportWork): string {
+  if (pending.draftCount > 0) {
+    return `${baseNotice} 담기 전 분석 결과 ${pending.draftCount}개는 초안에 저장되지 않습니다. 함께 저장하려면 먼저 목록에 담아 주세요.`;
+  }
+  if (pending.raw.trim() !== '') {
+    return `${baseNotice} 붙여넣은 원문은 초안에 저장되지 않습니다. 함께 저장하려면 분석 후 목록에 담아 주세요.`;
+  }
+  return baseNotice;
+}
+
 type LeaveEvent = { preventDefault(): void; returnValue?: unknown };
 type LeaveTarget = {
   addEventListener(type: 'beforeunload', listener: (event: LeaveEvent) => void): void;

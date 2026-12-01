@@ -46,6 +46,9 @@ test('금액 확인 체크는 상품명을 포함한 이름을 갖고 확인 가
     assert.match(input(subtotal), /disabled/);
     assert.match(input(subtotal), /checked/);
     assert.match(subtotal, /소계 대조/);
+
+    const unnamed = html(priced({ productName: '' }));
+    assert.match(input(unnamed), /aria-label="상품명 없는 품목 금액 확인"/);
   } finally { await vite.close(); }
 });
 

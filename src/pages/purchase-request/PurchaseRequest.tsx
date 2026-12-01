@@ -18,16 +18,18 @@ import { applyShippingConfirmations, clearShippingConfirmation, clearShippingDef
 import type { ShippingConfirmation, ShippingDeferral } from '../../domain/shipping/index.ts';
 import { PurchaseItemStatus, PurchaseStatusSummary } from './status/PurchaseStatusSummary.tsx';
 import { AmountCheck } from './status/AmountCheck.tsx';
-import { requestNewDraft } from './new-request.ts';
+import { clearInputConfirmMessage, replaceAnalysisConfirmMessage, requestNewDraft } from './new-request.ts';
 import { ShippingControls } from './shipping/ShippingControls.tsx';
 import { buildShippingCards } from './shipping/shipping-cards.ts';
 import { UsageGuide } from './guide/UsageGuide.tsx';
+import { inspectPaste } from '../../clipboard/inspect.ts';
 import { ClipboardLinkCheck } from './clipboard/ClipboardLinkCheck.tsx';
+import { clearAwaitingPaste, EMPTY_CLIPBOARD_CHECK, handleCartTextChange, recordPasteInspection } from './clipboard/clipboard-state.ts';
 import { ShopShortcuts } from './shops/ShopShortcuts.tsx';
 import { revealBelowBars, watchFocusVisibility } from './focus-visibility.ts';
 import { InlineBudget, InputProgress, ItemShipping, NextCheckBar, SendCheck, StepRail } from './inline/InlineSetup.tsx';
 import { addButtonLabel, addNotice, partitionItems, planAdd, totalNote } from './list-state.ts';
-import { draftFingerprint, hasUnsavedChanges, watchLeave } from './unsaved.ts';
+import { appendPendingSaveHint, draftFingerprint, shouldWarnBeforeLeave, watchLeave } from './unsaved.ts';
 import { SetAsideList } from './list/SetAsideList.tsx';
 import { ImportNotes } from './list/ImportNotes.tsx';
 import type { ImportNote } from './list/ImportNotes.tsx';
@@ -72,6 +74,44 @@ function TodoFlags({ todo }: { todo: ItemTodo }) {
   </div>;
 }
 
+/** 분석 결과에서 가져올 품목이 0개일 때의 안내와 닫기 버튼. */
+export function EmptyDraftsNotice({ onClose }: { onClose: () => void }) {
+  return <div className="empty-drafts">
+    <p className="alert" role="status">가져올 품목이 없습니다. 장바구니 내용을 다시 복사해 붙여넣거나 분석 결과를 닫아 주세요.</p>
+    <button type="button" className="secondary" onClick={onClose}>분석 결과 닫기</button>
+  </div>;
+}
+
+/** 지원하지 않는 쇼핑몰·판별 불가 알림. 보조기기에 즉시 알린다. */
+export function AnalysisFailureNotice({ status }: { status: 'unsupported' | 'uncertain' }) {
+  return <div className="alert" role="alert">
+    {status === 'unsupported'
+      ? '지원하지 않는 쇼핑몰입니다.'
+      : '쇼핑몰을 확실히 판별하지 못했습니다. 쇼핑몰을 직접 선택해 다시 분석해 주세요.'}
+  </div>;
+}
+
+/** 여러 쇼핑몰이 함께 감지됐을 때의 안내. 입력 원문과 기존 목록은 자동으로 지우지 않는다. */
+export function MixedShopNotice({ detection, existingItemCount, onEditInput, onClearInput }: {
+  detection: Detection;
+  existingItemCount: number;
+  onEditInput: () => void;
+  onClearInput: () => void;
+}) {
+  const detectedNames = [...new Set(detection.candidates.map(candidate => shopNames[candidate.shop]))];
+  return <div className="alert" role="alert">
+    <p><strong>여러 쇼핑몰 내용이 함께 들어 있어 한 번에 분석하지 않았습니다.</strong></p>
+    {detectedNames.length > 0 && <p>함께 감지된 쇼핑몰: {detectedNames.join(', ')}</p>}
+    <p>입력란에 이전 쇼핑몰 내용이 남아 있거나, 두 쇼핑몰을 함께 복사했거나, 페이지 안의 다른 쇼핑몰 문구·링크가 섞였을 수 있습니다.</p>
+    <p>한 쇼핑몰씩 나누어 분석하고 ‘담기’를 누른 뒤 다음 쇼핑몰을 이어서 붙여넣어 주세요. 쇼핑몰을 직접 선택해도 여러 쇼핑몰이 섞인 입력은 분석하지 않습니다.</p>
+    <p>{existingItemCount > 0 ? `이미 담아둔 품목 ${existingItemCount}개와 현재 입력란의 내용은 그대로 유지했습니다.` : '현재 입력란의 내용은 지우지 않고 그대로 두었습니다.'}</p>
+    <div className="draft-actions">
+      <button type="button" className="secondary" onClick={onEditInput}>입력란에서 직접 정리하기</button>
+      <button type="button" className="secondary" onClick={onClearInput}>입력란 비우고 새로 붙여넣기</button>
+    </div>
+  </div>;
+}
+
 export function ItemCard({ item, onChange, onRemove, children, todo, review = false, embedded = false, openRequest = 0 }: {
   item: PurchaseItem; onChange: (item: PurchaseItem) => void; onRemove: (origin: HTMLButtonElement | null) => void; children?: React.ReactNode;
   /** 구매 목록: 남은 항목을 카드에 표시한다. */
@@ -96,12 +136,13 @@ export function ItemCard({ item, onChange, onRemove, children, todo, review = fa
   useEffect(() => { if (openRequest) setOpened(true); }, [openRequest]);
   const editing = !compact || opened || needs;
   const detailsId = useId();
-  const name = item.productName || '상품명 없는 품목';
+  const name = item.productName.trim() || '상품명 없는 품목';
+  const needAmountInput = item.selected && !isSplit && item.calculatedAmount === null;
   const fields = <div className="fields">
     <label className="field wide">상품명<input readOnly={isSplit} value={item.productName} onChange={e => update({ productName: e.target.value })} /></label>
     <label className="field">옵션<input readOnly={isSplit} value={item.option ?? ''} placeholder="옵션 없음" onChange={e => update({ option: e.target.value || null })} /></label>
-    <label className="field">수량<input type="number" min="1" step="1" readOnly={isSplit} value={item.quantity ?? ''} onChange={e => update({ quantity: asNumber(e.target.value, 1) })} /></label>
-    <label className="field">단가 <span className="sub-label">원</span><input type="number" min="0" step="1" readOnly={isSplit} value={item.discountedUnitPrice ?? ''} data-need-focus={item.selected && !isSplit && item.calculatedAmount === null ? 'amount' : undefined} onChange={e => update({ discountedUnitPrice: asNumber(e.target.value, 0) })} /></label>
+    <label className="field">수량<input type="number" min="1" step="1" readOnly={isSplit} value={item.quantity ?? ''} data-need-focus={needAmountInput && item.quantity === null ? 'amount' : undefined} onChange={e => update({ quantity: asNumber(e.target.value, 1) })} /></label>
+    <label className="field">단가 <span className="sub-label">원</span><input type="number" min="0" step="1" readOnly={isSplit} value={item.discountedUnitPrice ?? ''} data-need-focus={needAmountInput && item.quantity !== null ? 'amount' : undefined} onChange={e => update({ discountedUnitPrice: asNumber(e.target.value, 0) })} /></label>
     <label className="field">판매처<input readOnly={isSplit} value={item.seller ?? ''} placeholder="미확인" onChange={e => update({ seller: e.target.value || null })} /></label>
   </div>;
   const foot = <div className="item-foot">{item.budgetName && <span>예산 <strong>{item.budgetName}</strong></span>}<span>계산 금액 <strong>{won(item.calculatedAmount)}</strong></span><span>{hasCouponPrice(item) ? `쿠폰 적용 전 ${won(item.displayedOriginalAmount)} · 적용 후 ${won(item.displayedPayableAmount)}` : `표시 금액 ${won(item.displayedPayableAmount)}`}</span><span>장바구니 배송비 표시 {won(item.displayedShippingFee)}</span></div>;
@@ -114,7 +155,7 @@ export function ItemCard({ item, onChange, onRemove, children, todo, review = fa
       <span className="flag" data-flag="note">{item.selected ? '담을 품목' : '담지 않음'}</span>
       {warnings}
     </div>}
-    {!embedded && <div className="item-top"><label className="check"><input type="checkbox" checked={item.selected} onChange={e => update({ selected: e.target.checked })} /><span className="sr-only">{item.productName} 선택</span></label>
+    {!embedded && <div className="item-top"><label className="check"><input type="checkbox" checked={item.selected} onChange={e => update({ selected: e.target.checked })} /><span className="sr-only">{name} 선택</span></label>
       <div className="item-heading"><span className="shop-tag">{shopNames[item.shop]}</span><span className="muted">{item.seller || '판매처 미확인'}</span></div>
       {compact && !needs && <button type="button" className="item-edit" aria-expanded={editing} aria-controls={detailsId} aria-label={`${name} ${editing ? '수정 닫기' : '상품 수정'}`} onClick={() => setOpened(!editing)}>{editing ? '수정 닫기' : '상품 수정'}</button>}
       {!isSplit && <button type="button" className="text-button danger" aria-label={`${name} 삭제`} onClick={event => onRemove(event.detail === 0 ? event.currentTarget : null)}>삭제</button>}</div>}
@@ -153,6 +194,9 @@ export function PurchaseRequest() {
     }
   });
   const [raw, setRaw] = useState('');
+  const [clipboardCheck, setClipboardCheck] = useState(EMPTY_CLIPBOARD_CHECK);
+  const pasteTimerRef = useRef<number | null>(null);
+  useEffect(() => () => { if (pasteTimerRef.current !== null) window.clearTimeout(pasteTimerRef.current); }, []);
   const [manualShop, setManualShop] = useState<Shop | ''>('');
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [drafts, setDrafts] = useState<PurchaseItem[]>([]);
@@ -173,8 +217,12 @@ export function PurchaseRequest() {
   useEffect(() => {
     if (!draftJump) return;
     const target = document.getElementById(reviewAnchor(draftJump.id));
-    target?.scrollIntoView({ block: 'start' });
-    target?.focus({ preventScroll: true });
+    const frame = requestAnimationFrame(() => {
+      target?.scrollIntoView({ block: 'start' });
+      target?.focus({ preventScroll: true });
+      if (target && shellRef.current) revealBelowBars(shellRef.current, target);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [draftJump]);
   function showDraft(id: string) {
     setDraftView(previous => revealDraft(previous, drafts, id));
@@ -199,9 +247,9 @@ export function PurchaseRequest() {
   const knownTotal = selected.reduce((sum, item) => sum + (item.calculatedAmount ?? 0), 0);
   const purposeMissing = purpose.trim() === '';
   const currentDraft = { items, purpose, recentBudgets, favoriteBudgets: favorites, requestNumber, requestDepartment, shippingGroups, shippingConfirmations, shippingDeferrals, priceBasis };
-  // 마지막으로 저장했거나 불러온 내용. 이것과 다를 때만 나가기 전에 확인한다.
+  // 마지막으로 저장했거나 불러온 내용. 이것과 다르거나 담기 전 작업이 남아 있으면 나가기 전 경고 대상이다.
   const [savedPrint, setSavedPrint] = useState<string | null>(() => restored ? draftFingerprint(currentDraft) : null);
-  const unsaved = hasUnsavedChanges(currentDraft, savedPrint);
+  const unsaved = shouldWarnBeforeLeave(currentDraft, savedPrint, { raw, draftCount: drafts.length });
   useEffect(() => watchLeave(window, unsaved), [unsaved]);
 
   const chosen = selectDraftItems(drafts);
@@ -316,14 +364,41 @@ export function PurchaseRequest() {
   }
 
   function analyze() {
-    if (!raw.trim()) { setInputError('장바구니 내용을 먼저 붙여넣어 주세요.'); return; }
-    if (drafts.length && !window.confirm('현재 분석 결과를 새로 분석한 내용으로 바꿀까요?')) return;
+    if (!raw.trim()) {
+      setInputError('장바구니 내용을 먼저 붙여넣어 주세요.');
+      document.getElementById('cart-input')?.focus();
+      return;
+    }
+    const replaceMessage = replaceAnalysisConfirmMessage(drafts.length);
+    if (replaceMessage && !window.confirm(replaceMessage)) return;
     setInputError('');
     setInputChanged(false);
     const result = analyzeCart(raw, { importBatchId: crypto.randomUUID(), importedAt: new Date().toISOString() }, manualShop || undefined);
     setAnalysis({ ...result, raw }); setDrafts(applyPriceBasis(result.parsed?.items ?? [], priceBasis).items); setNotice(''); setBasisNotice('');
     setDraftView(emptyDraftView); setDraftJump(null);
     // 원문은 담기 전까지만 입력란에 두며, 브라우저 저장소와 서버에는 저장하지 않는다.
+  }
+  function closeAnalysis() {
+    setDrafts([]); setAnalysis(null); setInputChanged(false); setBasisNotice(''); setDraftView(emptyDraftView); setDraftJump(null);
+    document.getElementById('cart-input')?.focus();
+  }
+  function focusCartInput() {
+    const input = document.getElementById('cart-input');
+    input?.scrollIntoView({ block: 'center' });
+    input?.focus({ preventScroll: true });
+  }
+  function clearCartInput(clearMixed = false) {
+    const clearMessage = clearInputConfirmMessage(raw, drafts.length, clearMixed);
+    if (clearMessage && !window.confirm(clearMessage)) return;
+    setRaw('');
+    setInputError('');
+    setClipboardCheck(EMPTY_CLIPBOARD_CHECK);
+    if (clearMixed) {
+      setAnalysis(null); setDrafts([]); setInputChanged(false); setBasisNotice(''); setDraftView(emptyDraftView); setDraftJump(null);
+    } else if (analysis) {
+      setInputChanged(true);
+    }
+    focusCartInput();
   }
   function addDrafts() {
     if (!analysis || !chosen.length) { setNotice('추가할 상품을 선택하고 상품명을 확인해 주세요.'); return; }
@@ -337,7 +412,7 @@ export function PurchaseRequest() {
       setImportNotes(previous => [...previous, note]);
     }
     // 담은 원문은 비워 다음 장바구니를 바로 붙여넣게 한다. 분석한 뒤 고친 입력은 아직 쓰지 않았으므로 남긴다.
-    if (raw === analysis.raw) { setRaw(''); setManualShop(''); }
+    if (raw === analysis.raw) { setRaw(''); setManualShop(''); setClipboardCheck(EMPTY_CLIPBOARD_CHECK); }
     setDrafts([]); setAnalysis(null); setInputChanged(false); setInputError('');
     setBasisNotice(''); setDraftView(emptyDraftView); setDraftJump(null);
     listHeading.current?.focus();
@@ -410,8 +485,9 @@ export function PurchaseRequest() {
   }
 
   function saveDraft() {
+    const pendingWork = { raw, draftCount: drafts.length };
     if (draftLoad.status === 'unsupported-version') {
-      setDraftNotice('더 새로운 버전의 초안이 있어 덮어쓰지 않았습니다.');
+      setDraftNotice(appendPendingSaveHint('더 새로운 버전의 초안이 있어 덮어쓰지 않았습니다.', pendingWork));
       return;
     }
     if (draftLoad.status === 'corrupt' && !draftReplaced.current) {
@@ -421,22 +497,23 @@ export function PurchaseRequest() {
     if (result.status === 'saved') {
       draftReplaced.current = true;
       setSavedPrint(draftFingerprint(currentDraft));
-      setDraftNotice('이 브라우저에 초안을 저장했습니다.');
+      setDraftNotice(appendPendingSaveHint('이 브라우저에 초안을 저장했습니다.', pendingWork));
     } else if (result.status === 'invalid-draft') {
-      setDraftNotice('목록을 초안으로 저장할 수 없습니다. 품목 값을 확인해 주세요.');
+      setDraftNotice(appendPendingSaveHint('목록을 초안으로 저장할 수 없습니다. 품목 값을 확인해 주세요.', pendingWork));
     } else if (result.status === 'storage-error') {
-      setDraftNotice(result.reason === 'quota' ? '브라우저 저장 공간이 부족합니다.' : '브라우저에 초안을 저장할 수 없습니다.');
+      const message = result.reason === 'quota' ? '브라우저 저장 공간이 부족합니다.' : '브라우저에 초안을 저장할 수 없습니다.';
+      setDraftNotice(appendPendingSaveHint(message, pendingWork));
     }
   }
 
   function startNewRequest() {
-    const result = requestNewDraft(currentDraft, draftStore, message => window.confirm(message));
+    const result = requestNewDraft(currentDraft, draftStore, message => window.confirm(message), { raw, draftCount: drafts.length });
     if (!result) return;
     // 초안에 들어가는 값. 예산 목록과 요청 부서는 그대로 둔다.
     setRequestNumber(result.draft.requestNumber);
     setItems([]); setPurpose(''); setShippingGroups([]); setShippingConfirmations([]); setShippingDeferrals([]);
     // 화면에만 있는 값
-    setRaw(''); setManualShop(''); setAnalysis(null); setDrafts([]); setInputChanged(false); setInputError('');
+    setRaw(''); setManualShop(''); setAnalysis(null); setDrafts([]); setInputChanged(false); setInputError(''); setClipboardCheck(EMPTY_CLIPBOARD_CHECK);
     setQuery(''); setShopFilter('all'); setSelection('all'); setAsideIds(new Set()); setImportNotes([]); setBasisNotice(''); setEditRequest(null); setDraftView(emptyDraftView); setDraftJump(null);
     if (result.saved) { draftReplaced.current = true; setSavedPrint(draftFingerprint(result.draft)); }
     setDraftNotice(result.notice);
@@ -454,6 +531,11 @@ export function PurchaseRequest() {
     }
     setCopyState({ ok, text });
     setNotice(copyNotice(ok));
+    if (!ok) {
+      const box = document.getElementById('message-text') as HTMLTextAreaElement | null;
+      box?.focus();
+      box?.select();
+    }
   }
   return <div className="shell" ref={shellRef}>
     <header className="topbar"><div className="brand"><span className="brand-mark">품</span><span>품의톡<small>구매 요청</small></span></div><span className="local-badge"><span /> 내 컴퓨터에서 작업 중</span></header>
@@ -462,31 +544,48 @@ export function PurchaseRequest() {
       <ShopShortcuts />
       <UsageGuide />
       <div className="columns with-steps"><StepRail steps={steps} /><div className="primary-column">
-        <section className="panel import-panel"><div className="panel-title"><div><div className="section-kicker">가져오기</div><h2>장바구니 붙여넣기</h2><p>쇼핑몰의 장바구니 내용을 복사해 아래에 붙여넣어 주세요.</p></div><div className="section-icon" aria-hidden="true">▤</div></div>
-          <label className="sr-only" htmlFor="cart-input">장바구니 내용</label><textarea id="cart-input" value={raw} aria-invalid={!!inputError} aria-describedby={inputError ? "cart-error" : undefined} onChange={e => { setRaw(e.target.value); setInputError(''); if (analysis) setInputChanged(true); }} placeholder={'쇼핑몰 장바구니에서 복사한 내용을\n여기에 붙여넣어 주세요.'} />
+        <section className="panel import-panel"><div className="panel-title"><div><div className="section-kicker">가져오기</div><h2>장바구니 붙여넣기</h2><p>한 번에 한 쇼핑몰의 장바구니씩 붙여넣어 분석하고 담아 주세요. 담은 뒤 다른 쇼핑몰을 이어서 붙여넣으면 같은 구매 목록에 함께 모입니다.</p></div><div className="section-icon" aria-hidden="true">▤</div></div>
+          <label className="sr-only" htmlFor="cart-input">장바구니 내용</label><textarea id="cart-input" value={raw} aria-invalid={!!inputError} aria-describedby={inputError ? "cart-error" : undefined}
+            onPaste={event => {
+              const inspected = inspectPaste(event.clipboardData);
+              setClipboardCheck(previous => recordPasteInspection(previous, inspected));
+              if (typeof window !== 'undefined') {
+                if (pasteTimerRef.current !== null) window.clearTimeout(pasteTimerRef.current);
+                pasteTimerRef.current = window.setTimeout(() => {
+                  pasteTimerRef.current = null;
+                  setClipboardCheck(clearAwaitingPaste);
+                }, 0);
+              }
+            }}
+            onKeyDown={event => { if (!(event.ctrlKey || event.metaKey)) setClipboardCheck(clearAwaitingPaste); }}
+            onCut={() => setClipboardCheck(clearAwaitingPaste)}
+            onChange={e => { const next = e.target.value; setRaw(next); setInputError(''); if (analysis) setInputChanged(true); setClipboardCheck(previous => handleCartTextChange(previous, next)); }}
+            placeholder={'쇼핑몰 장바구니에서 복사한 내용을\n여기에 붙여넣어 주세요.'} />
           {inputError && <p className="alert" id="cart-error" role="alert">{inputError}</p>}
           <div className="privacy-note">입력한 내용은 현재 화면에서만 사용하며 저장하거나 전송하지 않습니다.</div>
-          <ClipboardLinkCheck />
-          <div className="import-actions"><label className="select-label">쇼핑몰 <select value={manualShop} onChange={e => { setManualShop(e.target.value as Shop | ''); if (analysis) setInputChanged(true); }}><option value="">자동 판별</option><ShopOptions includePreparing /></select></label><button className="primary" type="button" onClick={analyze}>내용 분석하기</button></div>
+          <ClipboardLinkCheck key={requestNumber} result={clipboardCheck.result} count={clipboardCheck.count} onClear={() => { setClipboardCheck(EMPTY_CLIPBOARD_CHECK); focusCartInput(); }} />
+          <div className="import-actions"><label className="select-label">쇼핑몰 <select value={manualShop} onChange={e => { setManualShop(e.target.value as Shop | ''); if (analysis) setInputChanged(true); }}><option value="">자동 판별</option><ShopOptions includePreparing /></select></label>{raw.length > 0 && <button className="secondary" type="button" onClick={() => clearCartInput(false)}>입력란 비우기</button>}<button className="primary" type="button" onClick={analyze}>내용 분석하기</button></div>
         </section>
         {analysis && <section className="panel results" id="analysis-results"><div className="section-heading"><div><div className="section-kicker">분석 결과</div><h2 ref={resultHeading} tabIndex={-1}>가져올 품목 확인</h2></div><a className="preview-link" href="#final-message">완성된 메시지 보기</a></div>
           {inputChanged && <p className="alert" role="status">입력이 바뀌었습니다. 아래는 이전 분석 결과입니다.</p>}
-          {analysis.detection.status === 'preparing' ? <div className="alert" role="status">{COUPANG_PREPARATION_NOTICE}</div> : analysis.detection.status === 'mixed' ? <div className="alert">여러 쇼핑몰이 섞여 있습니다. 쇼핑몰별로 나누어 다시 붙여넣어 주세요.</div> : analysis.detection.status === 'unsupported' ? <div className="alert">지원하지 않는 쇼핑몰입니다.</div> : !analysis.parsed ? <div className="alert">쇼핑몰을 확실히 판별하지 못했습니다. 쇼핑몰을 직접 선택해 다시 분석해 주세요.</div> : <><p className="result-note">{shopNames[analysis.shop!]} · 내용과 금액을 확인한 후 목록에 담아 주세요.</p><AnalysisReview drafts={drafts} warnings={analysis.parsed.warnings} onJump={showDraft} />
-            {basisPlace === 'results' && basisControl}
-            {draftDuplicates.size > 0 && <div className="alert" role="status">목록에 비슷한 품목이 있습니다. {chosen.filter(item => draftDuplicates.has(item.id)).map(item => item.productName).join(', ')}</div>}
-            {chosen.length === 0 && <p id="draft-selection-hint" role="status">담을 품목을 선택하고 상품명을 확인해 주세요.</p>}
-            <div className="add-row"><button className="primary add-button" type="button" disabled={chosen.length === 0} aria-describedby={chosen.length === 0 ? 'draft-selection-hint' : undefined} onClick={addDrafts}>{addLabel}</button></div>
-            <PurchaseStatusSummary items={drafts} />
-            {drafts.length > 0 && <section aria-label="담기 전 예산 지정">
-              <h3>담기 전 예산 지정</h3>
-              <p>{chosen.length ? '선택한 품목에 예산을 지정하면 구매 목록에 담을 때 함께 옮겨집니다.' : '예산을 지정할 품목을 선택하고 상품명을 확인해 주세요.'}</p>
-              <BudgetBulkBar key={drafts[0].importBatchId} items={chosen} recentBudgets={recentBudgets} favoriteBudgets={favorites} onAssignBudget={applyDraftBudget} />
-            </section>}
-            {drafts.length > 0 && <DraftList drafts={drafts} view={draftView} duplicates={draftDuplicates} onView={setDraftView}
-              onChange={next => setDrafts(prev => prev.map(i => i.id === next.id ? next : i))}
-              renderDetail={(item, change) => <ItemCard review embedded item={item} onChange={change} onRemove={origin => removeItem(item.id, origin, true)} />} />}
-            <ReviewReminder drafts={drafts} warnings={analysis.parsed.warnings} />
-            <button className="primary add-button" type="button" disabled={chosen.length === 0} aria-describedby={chosen.length === 0 ? 'draft-selection-hint' : undefined} onClick={addDrafts}>{addLabel}</button></>}
+          {analysis.detection.status === 'preparing' ? <div className="alert" role="status">{COUPANG_PREPARATION_NOTICE}</div> : analysis.detection.status === 'mixed' ? <MixedShopNotice detection={analysis.detection} existingItemCount={listed.length} onEditInput={focusCartInput} onClearInput={() => clearCartInput(true)} /> : analysis.detection.status === 'unsupported' ? <AnalysisFailureNotice status="unsupported" /> : !analysis.parsed ? <AnalysisFailureNotice status="uncertain" /> : <><p className="result-note">{shopNames[analysis.shop!]} · 내용과 금액을 확인한 후 목록에 담아 주세요.</p><AnalysisReview drafts={drafts} warnings={analysis.parsed.warnings} onJump={showDraft} />
+            {drafts.length === 0 ? <EmptyDraftsNotice onClose={closeAnalysis} /> : <>
+              {basisPlace === 'results' && basisControl}
+              {draftDuplicates.size > 0 && <div className="alert" role="status">목록에 비슷한 품목이 있습니다. {chosen.filter(item => draftDuplicates.has(item.id)).map(item => item.productName).join(', ')}</div>}
+              {chosen.length === 0 && <p id="draft-selection-hint" role="status">담을 품목을 선택하고 상품명을 확인해 주세요.</p>}
+              <div className="add-row"><button className="primary add-button" type="button" disabled={chosen.length === 0} aria-describedby={chosen.length === 0 ? 'draft-selection-hint' : undefined} onClick={addDrafts}>{addLabel}</button></div>
+              <PurchaseStatusSummary items={chosen} countLabel="담을 품목 (선택)" totalCount={drafts.length} label="담을 품목 상태 요약" />
+              <section aria-label="담기 전 예산 지정">
+                <h3>담기 전 예산 지정</h3>
+                <p>{chosen.length ? '선택한 품목에 예산을 지정하면 구매 목록에 담을 때 함께 옮겨집니다.' : '예산을 지정할 품목을 선택하고 상품명을 확인해 주세요.'}</p>
+                <BudgetBulkBar key={drafts[0].importBatchId} items={chosen} recentBudgets={recentBudgets} favoriteBudgets={favorites} onAssignBudget={applyDraftBudget} />
+              </section>
+              <DraftList drafts={drafts} view={draftView} duplicates={draftDuplicates} onView={setDraftView}
+                onChange={next => setDrafts(prev => prev.map(i => i.id === next.id ? next : i))}
+                renderDetail={(item, change) => <ItemCard review embedded item={item} onChange={change} onRemove={origin => removeItem(item.id, origin, true)} />} />
+              <ReviewReminder drafts={drafts} warnings={analysis.parsed.warnings} />
+              <button className="primary add-button" type="button" disabled={chosen.length === 0} aria-describedby={chosen.length === 0 ? 'draft-selection-hint' : undefined} onClick={addDrafts}>{addLabel}</button>
+            </>}</>}
         </section>}
         <section key={requestNumber} className="panel list-panel" id="purchase-items"><div className="section-heading"><div><div className="section-kicker">구매 목록</div><h2 ref={listHeading} tabIndex={-1}>담아둔 품목 <span className="title-count">{listed.length}</span></h2><p>금액을 확인하고 예산을 정해 주세요. 상품 내용은 카드의 ‘상품 수정’에서 고쳐요.</p></div></div>
           <ImportNotes notes={importNotes} />
@@ -517,7 +616,7 @@ export function PurchaseRequest() {
           {requestDepartment === null && <p>메시지에 요청 부서가 포함되지 않습니다.</p>}
           <p>품의 메시지는 맨 아래 '완성된 품의 메시지'에서 한 번에 확인합니다.</p>
         </section><section className="panel summary"><div className="section-kicker">현재 목록</div><h2>구매 현황</h2><div className="summary-row"><span>담긴 품목</span><strong>{listed.length}개</strong></div><div className="summary-row"><span>선택한 품목</span><strong>{selected.length}개</strong></div><div className="summary-total"><span>선택 품목 계산 금액</span><strong>{won(knownTotal)}</strong><small>{totalNote(selected)}</small></div><div className="summary-help">배송비와 최종 금액은 주문 전 직접 확인해 주세요.</div></section>
-        <section className="panel"><h2>구매 요청 초안</h2><p>목록과 예산을 이 브라우저에 저장합니다. 붙여넣은 원문과 담기 전 품목은 저장하지 않습니다. 저장하지 않은 변경이 있으면 새로고침하거나 닫기 전에 확인창이 뜹니다.</p><div className="draft-actions"><button type="button" className="secondary" onClick={saveDraft}>초안 저장</button><button type="button" className="secondary" onClick={startNewRequest}>새 요청</button></div><p role="status">{draftNotice}</p><p>'새 요청'은 목록을 비우고 새 요청번호를 만듭니다. 같은 요청을 고쳐 다시 보낼 때는 누르지 않습니다.</p></section>
+        <section className="panel"><h2>구매 요청 초안</h2><p>목록과 예산을 이 브라우저에 저장합니다. 붙여넣은 원문과 담기 전 품목은 저장하지 않습니다. 저장하지 않은 변경이나 담기 전 작업이 있으면 브라우저에 따라 새로고침·닫기 전에 확인창이 뜰 수 있습니다.</p><div className="draft-actions"><button type="button" className="secondary" onClick={saveDraft}>초안 저장</button><button type="button" className="secondary" onClick={startNewRequest}>새 요청</button></div><p role="status">{draftNotice}</p><p>'새 요청'은 목록을 비우고 새 요청번호를 만듭니다. 같은 요청을 고쳐 다시 보낼 때는 누르지 않습니다.</p></section>
       </aside></div>
       <section className="panel final-message" id="final-message" aria-labelledby="final-message-title">
         <div className="section-kicker">마지막 단계</div>

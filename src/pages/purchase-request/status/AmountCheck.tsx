@@ -17,10 +17,11 @@ export function AmountCheck({ item, onChange, highlight = true }: {
   highlight?: boolean;
 }) {
   const hintId = useId();
+  const name = item.productName.trim() || '상품명 없는 품목';
   const pending = highlight && item.selected && (item.calculatedAmount === null || !isAmountConfirmed(item));
   return <div className="amount-check" data-todo={pending ? 'true' : undefined}>
     <label className="check">
-      <input type="checkbox" aria-label={`${item.productName} 금액 확인`} aria-describedby={hintId}
+      <input type="checkbox" aria-label={`${name} 금액 확인`} aria-describedby={hintId}
         checked={isAmountConfirmed(item)} disabled={!canConfirmAmount(item) || item.priceVerified}
         data-need-focus={item.selected && canConfirmAmount(item) && !isAmountConfirmed(item) ? 'amount' : undefined}
         onChange={event => onChange(setAmountConfirmed(item, event.target.checked))} />

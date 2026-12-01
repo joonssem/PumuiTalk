@@ -3,6 +3,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { inspectClipboard, inspectPaste } from '../../src/clipboard/inspect.ts';
 
+test('G마켓 상품 식별자 키의 대소문자를 구분하지 않고 중복 키는 상품 후보에서 제외한다', () => {
+  assert.equal(inspectClipboard('', '<a href="https://item.gmarket.co.kr/Item?GoodsCode=123">합성</a>').shops.gmarket.products, 1);
+  const html = '<a href="https://item.gmarket.co.kr/Item?GoodsCode=123">합성</a>' +
+    '<a href="https://item.gmarket.co.kr/Item?goodscode=123">합성</a>' +
+    '<a href="https://item.gmarket.co.kr/Item?goodsCode=456&amp;goodscode=789">합성</a>';
+  const result = inspectClipboard('', html);
+  assert.deepEqual(result.shops.gmarket, { links: 3, products: 1 });
+});
+
 test('일반 텍스트와 HTML의 링크 포함 여부를 구분하고 같은 상품 반복 링크는 하나로 센다', () => {
   const result = inspectClipboard('상품명만 있음', `<a href="https://item.gmarket.co.kr/Item?goodscode=123&amp;tracking=private">상품</a>
     <a href='http://item.gmarket.co.kr/Item?goodscode=123'>사진</a>
