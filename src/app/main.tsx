@@ -27,8 +27,7 @@ function App() {
     <p className="sr-only" role="status" aria-live="polite">{modeNotice}</p>
     <div hidden={mode !== 'purchase'}><PurchaseRequest /></div>
     <div hidden={mode !== 'approval'}>
-      <p className="app-demo-note">합성 수신 메시지로 품의 관리 기능을 확인할 수 있습니다.</p>
-      <ApprovalManagement messages={demoMessages} />
+      <ApprovalManagement demoMessages={demoMessages} />
     </div>
   </>;
 }

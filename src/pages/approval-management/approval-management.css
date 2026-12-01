@@ -103,6 +103,15 @@
 .am-btn:hover{background:#f4f7ff}
 .am-btn--primary{background:var(--am-brand);border-color:var(--am-brand);color:#fff;padding:0 20px}
 .am-btn--primary:hover{background:#294cc0}
+.am-btn--danger{border-color:var(--am-err-ink);color:var(--am-err-ink)}
+.am-btn--danger:hover{background:var(--am-err-bg)}
+.am-workspace-tools{display:flex;flex-wrap:wrap;gap:8px}
+.am-intake{margin-bottom:18px;display:grid;gap:10px}
+.am-intake__fields{display:grid;gap:8px}
+.am-intake__fields label{font-size:.82rem;font-weight:800;color:var(--am-muted)}
+.am-intake__fields input,.am-intake__fields textarea{width:100%;max-width:100%;border:1px solid var(--am-field);border-radius:8px;padding:9px 11px;background:#fff;color:var(--am-ink);font:inherit;font-size:.88rem}
+.am-intake__fields textarea{resize:vertical;min-height:96px;line-height:1.6}
+.am-intake__actions{display:flex;flex-wrap:wrap;gap:8px}
 .am-btn--link{border:0;background:none;text-decoration:underline;padding:0 4px;min-height:32px}
 .am-btn[aria-disabled=true],.am-btn:disabled{opacity:.6;cursor:not-allowed}
 .am-btn[aria-disabled=true]:hover{background:inherit}

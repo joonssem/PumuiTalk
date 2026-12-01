@@ -26,3 +26,17 @@ test('손상된 처리 이력이나 저장소 오류를 상태로 구분한다',
   assert.deepEqual(denied.load(), { ok: false, keys: new Set() });
   assert.equal(denied.save(new Set()), false);
 });
+
+test('clear는 품의 관리 처리 이력만 비우고 다른 키(구매 요청 초안 등)는 유지한다', () => {
+  const memory = new Map([['pumuitalk.purchase-request.draft', '{"keep":true}']]);
+  const store = createApprovalProgressStore(() => ({
+    getItem: key => memory.get(key) ?? null,
+    setItem: (key, value) => memory.set(key, value),
+    removeItem: key => memory.delete(key),
+  }));
+  const key = approvalItemProgressKey('v1', 'abc', 1);
+  assert.equal(store.save(new Set([key])), true);
+  assert.equal(store.clear(), true);
+  assert.deepEqual(store.load(), { ok: true, keys: new Set() });
+  assert.equal(memory.get('pumuitalk.purchase-request.draft'), '{"keep":true}');
+});

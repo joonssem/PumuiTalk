@@ -7,14 +7,17 @@ import { approvalItemProgressKey, createApprovalProgressStore, markApprovalItem 
 import { requestDepartmentLabel } from '../../domain/purchase/request-department.ts';
 import { CartComparison } from './cart-comparison/CartComparison.tsx';
 import { ApprovalExportActions } from './ApprovalExportActions.tsx';
+import { createPastedMessageEntry, parseApprovalWorkspace, serializeApprovalWorkspace, workspaceFilename } from './workspace-file.ts';
+import type { ApprovalWorkspaceEntry } from './workspace-file.ts';
 import './approval-management.css';
 
 export type ApprovalManagementProps = {
-  messages: readonly { message: ReceivedMessage; receivedAt: string | null }[];
+  messages?: readonly ApprovalWorkspaceEntry[];
+  demoMessages?: readonly ApprovalWorkspaceEntry[];
 };
 
 type Accepted = Extract<ClassifiedMessage, { status: 'new' | 'review' | 'resend' }>;
-type Request = ApprovalManagementProps['messages'][number] & { versionId: string; classified: Accepted };
+type Request = ApprovalWorkspaceEntry & { versionId: string; classified: Accepted };
 const statusLabels = { new: '신규', review: '검토 필요', resend: '재전송' };
 const statusClasses = { new: 'new', review: 'review', resend: 'dup' };
 const emptyNumbers: readonly number[] = [];
@@ -213,7 +216,15 @@ export function ExportIssues({ label, issues, sources, onOpen }: {
   })}</ul>;
 }
 
-export function ApprovalManagement({ messages }: ApprovalManagementProps) {
+export function ApprovalManagement({ messages, demoMessages }: ApprovalManagementProps) {
+  const [entries, setEntries] = useState<readonly ApprovalWorkspaceEntry[]>(() => [...(messages ?? [])]);
+  const [pasteTitle, setPasteTitle] = useState('');
+  const [pasteBody, setPasteBody] = useState('');
+  const [workspaceNotice, setWorkspaceNotice] = useState('');
+  const [workspaceError, setWorkspaceError] = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const pasteTitleId = useId();
+  const pasteBodyId = useId();
   const [openedRequest, setOpenedRequest] = useState<{ versionId: string } | null>(null);
   const detailHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -231,11 +242,107 @@ export function ApprovalManagement({ messages }: ApprovalManagementProps) {
     setProgressError(progressStore.save(next) ? '' : '처리 상태를 이 브라우저에 저장하지 못했습니다.');
   }
   const headingId = useId();
-  const requests = useMemo(() => classifyReceivedMessages(messages.map(entry => entry.message), [], { titleFallback: 'none' })
+  const requests = useMemo(() => classifyReceivedMessages(entries.map(entry => entry.message), [], { titleFallback: 'none' })
     .flatMap((classified, index): Request[] => {
       if (classified.status !== 'new' && classified.status !== 'review' && classified.status !== 'resend') return [];
-      return [{ ...messages[index], classified, versionId: JSON.stringify([classified.sourceId, classified.messageKey]) }];
-    }), [messages]);
+      return [{ ...entries[index], classified, versionId: JSON.stringify([classified.sourceId, classified.messageKey]) }];
+    }), [entries]);
+
+  function addPastedMessage() {
+    setWorkspaceError('');
+    setWorkspaceNotice('');
+    const key = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID() : `pasted-${Date.now()}`;
+    const created = createPastedMessageEntry(pasteBody, pasteTitle, new Date().toISOString(), key);
+    if (!created.ok) { setWorkspaceError(created.message); return; }
+    const preview = classifyReceivedMessages([created.entry.message], [], { titleFallback: 'none' })[0];
+    if (preview.status === 'not-purchase') {
+      setWorkspaceError("품의 메시지 형식이 아닙니다. '(품의)'로 시작하는 메시지를 붙여넣어 주세요.");
+      return;
+    }
+    const versionId = JSON.stringify([created.entry.message.sourceId, created.entry.message.messageKey]);
+    setEntries(previous => [...previous, created.entry]);
+    setPasteTitle('');
+    setPasteBody('');
+    setOpenedRequest({ versionId });
+    setWorkspaceNotice('품의 메시지를 목록에 추가했습니다.');
+  }
+
+  function saveWorkspaceFile() {
+    setWorkspaceError('');
+    if (entries.length === 0) {
+      setWorkspaceError('저장할 접수 목록이 없습니다. 먼저 메시지를 붙여넣거나 파일을 열어 주세요.');
+      return;
+    }
+    const filename = workspaceFilename(new Date());
+    const json = serializeApprovalWorkspace({
+      savedAt: new Date().toISOString(),
+      messages: entries,
+      selections,
+      decisions,
+      completedKeys: [...completed],
+    });
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json;charset=utf-8' }));
+    const link = document.createElement('a');
+    try {
+      link.href = url;
+      link.download = filename;
+      document.body.append(link);
+      link.click();
+      setWorkspaceNotice(`${filename} 저장을 요청했습니다. 휴대용 저장장치로 옮긴 뒤 공용 PC의 다운로드 폴더 사본을 정리해 주세요.`);
+    } finally {
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+  }
+
+  async function loadWorkspaceFile(file: File | null) {
+    if (!file) return;
+    setWorkspaceError('');
+    setWorkspaceNotice('');
+    try {
+      const text = await file.text();
+      const parsed = parseApprovalWorkspace(text);
+      if (!parsed.ok) { setWorkspaceError(parsed.message); return; }
+      if (entries.length > 0 && !window.confirm('현재 접수 목록과 선택을 불러온 작업 파일 내용으로 바꿀까요?')) return;
+      setEntries([...parsed.workspace.messages]);
+      setSelections([...parsed.workspace.selections]);
+      setDecisions([...parsed.workspace.decisions]);
+      const nextCompleted = new Set(parsed.workspace.completedKeys);
+      setCompleted(nextCompleted);
+      setProgressError(progressStore.save(nextCompleted) ? '' : '불러온 처리 상태를 이 브라우저에 저장하지 못했습니다.');
+      setOpenedRequest(null);
+      setWorkspaceNotice(`작업 파일에서 ${parsed.workspace.messages.length}건의 메시지를 불러왔습니다.`);
+    } catch {
+      setWorkspaceError('작업 파일을 읽지 못했습니다. 파일을 다시 확인해 주세요.');
+    }
+  }
+
+  function loadDemoMessages() {
+    if (!demoMessages?.length) return;
+    setWorkspaceError('');
+    if (entries.length > 0 && !window.confirm('현재 목록을 합성 예시 메시지로 바꿀까요?')) return;
+    setEntries([...demoMessages]);
+    setSelections([]);
+    setDecisions([]);
+    setOpenedRequest(null);
+    setWorkspaceNotice('합성 예시 메시지를 불러왔습니다. 실제 업무 전에는 기록을 비워 주세요.');
+  }
+
+  function clearBrowserRecords() {
+    if (!window.confirm('이 브라우저에 저장된 품의 관리 처리 기록과 현재 화면의 접수 목록·선택을 모두 비울까요?\n(구매 요청 탭의 초안은 유지됩니다.)')) return;
+    const cleared = progressStore.clear();
+    setEntries([]);
+    setSelections([]);
+    setDecisions([]);
+    setCompleted(new Set());
+    setOpenedRequest(null);
+    setPasteTitle('');
+    setPasteBody('');
+    setWorkspaceError('');
+    setProgressError(cleared ? '' : '브라우저 저장소 비우기에 실패했습니다. 브라우저 설정에서 사이트 데이터를 정리해 주세요.');
+    setWorkspaceNotice('이 브라우저의 품의 관리 처리 기록과 현재 화면 목록을 비웠습니다. 구매 요청 초안은 유지됩니다.');
+  }
   const active = requests.find(request => request.versionId === openedRequest?.versionId) ?? requests[0];
   const selected = requests.flatMap(request => {
     const numbers = selections.find(selection => selection.versionId === request.versionId)?.itemNumbers;
@@ -254,7 +361,36 @@ export function ApprovalManagement({ messages }: ApprovalManagementProps) {
   }));
 
   return <main className="am-page" aria-labelledby={headingId}>
-    <header className="am-head"><h1 id={headingId}>수신 품의 관리</h1></header>
+    <header className="am-head">
+      <h1 id={headingId}>수신 품의 관리</h1>
+      <div className="am-workspace-tools" role="group" aria-label="작업 파일과 브라우저 기록 관리">
+        <input ref={fileInputRef} type="file" accept=".json,application/json" className="am-sr-only" aria-label="작업 파일 선택"
+          onChange={event => {
+            const file = event.currentTarget.files?.[0] ?? null;
+            event.currentTarget.value = '';
+            void loadWorkspaceFile(file);
+          }} />
+        <button type="button" className="am-btn" onClick={() => fileInputRef.current?.click()}>작업 파일 열기</button>
+        <button type="button" className="am-btn" onClick={saveWorkspaceFile}>작업 파일 저장</button>
+        {demoMessages && demoMessages.length > 0 && <button type="button" className="am-btn" onClick={loadDemoMessages}>합성 예시 불러오기</button>}
+        <button type="button" className="am-btn am-btn--danger" onClick={clearBrowserRecords}>이 브라우저 기록 비우기</button>
+      </div>
+    </header>
+    {workspaceError && <p className="am-banner am-banner--err" role="alert">{workspaceError}</p>}
+    {workspaceNotice && <p className="am-banner am-banner--info" role="status">{workspaceNotice}</p>}
+    <section className="am-panel am-intake" aria-label="쿨메신저 메시지 붙여넣기">
+      <h2>쿨메신저 메시지 붙여넣기</h2>
+      <p className="am-sub">쿨메신저로 받은 품의 메시지를 복사해 붙여넣어 접수합니다. 작업 파일(.json)로 저장해 행정실 PC로 옮겨 이어서 진행할 수 있습니다.</p>
+      <div className="am-intake__fields">
+        <label htmlFor={pasteTitleId}>제목 (선택 · 비워 두면 첫 줄 사용)</label>
+        <input id={pasteTitleId} type="text" value={pasteTitle} onChange={event => setPasteTitle(event.target.value)} placeholder="예: (품의) 3학년 수업 준비물 구입" />
+        <label htmlFor={pasteBodyId}>품의 메시지 본문</label>
+        <textarea id={pasteBodyId} rows={4} value={pasteBody} onChange={event => setPasteBody(event.target.value)} placeholder="쿨메신저에서 복사한 '(품의)' 메시지를 여기에 붙여넣어 주세요." />
+      </div>
+      <div className="am-intake__actions">
+        <button type="button" className="am-btn am-btn--primary" onClick={addPastedMessage}>목록에 추가</button>
+      </div>
+    </section>
     <div className="am-grid">
       <section className="am-panel">
         <h2>수신 목록</h2>

@@ -18,3 +18,8 @@ test('구매 요청 4단계 안내는 좁은 화면에서 가로로 넘치지 �
   assert.match(rule, /flex-wrap:\s*wrap/);
   assert.doesNotMatch(rule, /white-space:\s*nowrap/);
 });
+
+test('Vite 설정은 GitHub Pages 하위 경로에서도 동작하도록 상대 base 경로를 사용한다', () => {
+  const config = fs.readFileSync(new URL('../../vite.config.ts', import.meta.url), 'utf8');
+  assert.match(config, /base:\s*['"]\.\/['"]/);
+});

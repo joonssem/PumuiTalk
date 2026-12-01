@@ -1,4 +1,4 @@
-type ProgressStorage = Pick<Storage, 'getItem' | 'setItem'>;
+type ProgressStorage = Pick<Storage, 'getItem' | 'setItem'> & Partial<Pick<Storage, 'removeItem'>>;
 const STORAGE_KEY = 'pumuitalk.approval-item-progress';
 
 export function approvalItemProgressKey(versionId: string, checksum: string | null, itemNumber: number): string {
@@ -30,6 +30,16 @@ export function createApprovalProgressStore(getStorage: () => ProgressStorage) {
     save(keys: ReadonlySet<string>): boolean {
       try {
         getStorage().setItem(STORAGE_KEY, JSON.stringify({ version: 1, keys: [...keys] }));
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    clear(): boolean {
+      try {
+        const storage = getStorage();
+        if (typeof storage.removeItem === 'function') storage.removeItem(STORAGE_KEY);
+        else storage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, keys: [] }));
         return true;
       } catch {
         return false;

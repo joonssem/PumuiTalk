@@ -1,5 +1,14 @@
 # 개발 이어받기
 
+## 웹 배포·품의 관리 수동 접수 및 작업 파일 전환 (2026-12-01)
+
+- 사용자 결정: 교무실·행정실 모두 GitHub 접속 가능 확인. 1차 배포를 설치형(Tauri/Electron) 대신 GitHub Pages 정적 웹앱으로 전환하고, 젠투 `.udb` DB 자동 수집은 보류한다. 담당자 동선은 자기 PC 붙여넣기 접수 → 작업 파일(JSON) 저장장치 저장 → 행정실 PC 파일 열기·안전한 상품 링크로 구매 진행 → '이 브라우저 기록 비우기'로 공용 PC 흔적 정리다.
+- 변경 파일: 신규 `src/pages/approval-management/workspace-file.ts`·`workspace-file.test.mjs`, 수정 `ApprovalManagement.tsx`, `approval-management.css`, `ApprovalManagement.test.mjs`, `src/storage/approval-progress.ts`, `tests/storage/approval-progress.test.mjs`, `src/app/main.tsx`, `src/app/app-mode.test.mjs`, `vite.config.ts`, `ROADMAP.md`, `project_context.md`.
+- 구현 요약: 쿨메신저 품의 메시지 붙여넣기 접수(일반 메시지 미수집 차단), `pumuitalk-approval-workspace` v1 작업 파일 JSON 저장·복구(접수 메시지·검토 확인·처리 완료·내보내기 선택 왕복, 손상/미래 버전/10MiB 초과 거부), 품의 관리 기본 빈 목록 시작 및 `합성 예시 불러오기` 분리, `approval-progress`의 `clear()` 및 '이 브라우저 기록 비우기'(구매 요청 초안 유지 명시), `vite.config.ts` `base: './'` 설정.
+- 검증: 기대 실패 4건 확인 후 관련 13개·전체 `npm test` 460개 통과(실패 0, 건너뜀 0), `npx tsc --noEmit` 통과, `vite build --configLoader native` 정적 빌드 성공(`index.html` `./assets/...` 상대 경로 확인, 기존 XLSX 청크 937.27 kB 경고 유지).
+- 미검증·다음 단계: 실제 브라우저 파일 다운로드/선택기·`localStorage` 비우기 동작, 실제 GitHub Pages 호스팅 배포(`.github/workflows/deploy-pages.yml` 등)와 교무실·행정실 실사용 확인, 실제 쿨메신저 메시지 붙여넣기 및 상품 링크 대응.
+
+
 ## UI·UX 4단계: 반응형·접근성 점검 (2026-12-01)
 
 - PT_design이 합성 기대 실패 후 `src/app/main.tsx`, `src/app/styles.css`, `src/app/mode-meta.ts`, `src/app/app-mode.test.mjs`, `src/pages/approval-management/ApprovalManagement.tsx` 및 관련 테스트를 변경했다. 좁은 화면의 4단계 안내 줄바꿈, 품의 관리 main, 모드별 문서 제목과 상태 알림을 보완했다. 비활성 화면은 기존 hidden으로 상태를 유지한다.

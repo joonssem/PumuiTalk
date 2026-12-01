@@ -208,3 +208,26 @@ test('품의 관리는 품목 표를 원문 비교보다 앞에 두고, 정상�
     await server.close();
   }
 });
+
+test('품의 관리는 기본 빈 목록으로 시작하고 메시지 붙여넣기·작업 파일·브라우저 기록 비우기·합성 예시 분리를 제공한다', async () => {
+  const server = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] },
+    server: { middlewareMode: true, ws: false }, appType: 'custom' });
+  try {
+    const { ApprovalManagement } = await server.ssrLoadModule('/src/pages/approval-management/ApprovalManagement.tsx');
+    const demo = [{
+      message: { sourceId: 'demo', messageKey: 'd1', title: '(품의) 데모 전용 제목', body: '(품의) 데모 전용 제목\n합성' },
+      receivedAt: '2026-12-01T00:00:00Z',
+    }];
+    const html = renderToStaticMarkup(React.createElement(ApprovalManagement, { demoMessages: demo }));
+    assert.match(html, /표시할 수신 품의가 없습니다/);
+    assert.doesNotMatch(html, /데모 전용 제목/);
+    assert.match(html, /쿨메신저 메시지 붙여넣기/);
+    assert.match(html, />목록에 추가<\/button>/);
+    assert.match(html, />작업 파일 열기<\/button>/);
+    assert.match(html, />작업 파일 저장<\/button>/);
+    assert.match(html, />이 브라우저 기록 비우기<\/button>/);
+    assert.match(html, />합성 예시 불러오기<\/button>/);
+  } finally {
+    await server.close();
+  }
+});
