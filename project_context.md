@@ -1,5 +1,12 @@
 # 개발 이어받기
 
+## UI·UX 4단계: 반응형·접근성 점검 (2026-12-01)
+
+- PT_design이 합성 기대 실패 후 `src/app/main.tsx`, `src/app/styles.css`, `src/app/mode-meta.ts`, `src/app/app-mode.test.mjs`, `src/pages/approval-management/ApprovalManagement.tsx` 및 관련 테스트를 변경했다. 좁은 화면의 4단계 안내 줄바꿈, 품의 관리 main, 모드별 문서 제목과 상태 알림을 보완했다. 비활성 화면은 기존 hidden으로 상태를 유지한다.
+- PT_design: 전체 454개 테스트·타입 검사·임시 빌드 통과. 헤드리스 Edge 1280×900·900×600·768×640·390×664·320×568에서 수정 후 가로 넘침 0, 합성 품의 대조 표와 접근성 트리의 모드별 main 1개를 보고했다. PT_main도 임시 Vite·별도 격리 Edge에서 5개 폭의 초기 화면 가로 넘침 0, 표시 중 main 1개와 초기 입력·버튼 6개에 대한 프로그램 초점 가림 0을 확인하고 임시 서버·브라우저를 종료했다. 표준 빌드 성공, XLSX 청크 크기 경고 유지.
+- 미검증: 실제 스크린리더 낭독, 물리 키보드·IME, OS 클립보드, Windows 125%·150% 배율, 품목이 담긴 실사용 화면 및 알림 가시성, 실제 쇼핑몰과 젠투. 헤드리스 초기 화면 검사로 실제 기기 조작을 대신하지 않는다. 다음은 사용자의 실제 통합 붙여넣기·품목별 URL 대응·쿨메신저 수신 검증이다.
+
+
 ## UI·UX 3단계: 담당자 품목 우선 (2026-12-01)
 
 - PT_design이 합성 기대 실패 후 `src/pages/approval-management/ApprovalManagement.tsx`, `approval-management.css`, `ApprovalManagement.test.mjs`를 변경했다. 요청 정보와 경고 뒤에 품목·링크를 배치하고, 정상 요청의 원문 비교를 접으며 검토 필요·파싱 실패 시 기본 펼침을 유지한다. 내보내기 선택과 처리 완료의 차이 및 요청별 선택 수를 표시한다.

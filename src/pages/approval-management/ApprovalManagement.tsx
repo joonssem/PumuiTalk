@@ -253,7 +253,7 @@ export function ApprovalManagement({ messages }: ApprovalManagementProps) {
     receivedAt: receivedTime(request), title: requestTitle(request),
   }));
 
-  return <section className="am-page" aria-labelledby={headingId}>
+  return <main className="am-page" aria-labelledby={headingId}>
     <header className="am-head"><h1 id={headingId}>수신 품의 관리</h1></header>
     <div className="am-grid">
       <section className="am-panel">
@@ -296,5 +296,5 @@ export function ApprovalManagement({ messages }: ApprovalManagementProps) {
       {review.canExport && <p role="status">내보내기 전 검토를 통과했습니다.</p>}
       <ApprovalExportActions review={review} versions={versions} />
     </section>
-  </section>;
+  </main>;
 }

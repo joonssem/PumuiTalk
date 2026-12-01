@@ -154,6 +154,7 @@ test('품의 관리는 품목 표를 원문 비교보다 앞에 두고, 정상�
     const comparePos = normalHtml.indexOf('class="am-compare"');
     assert.ok(itemsPos > 0 && comparePos > 0, '품목 표와 원문 비교가 모두 있어야 한다');
     assert.ok(itemsPos < comparePos, '정상 요청에서는 품목 표가 원문 비교보다 먼저 나와야 한다');
+    assert.match(normalHtml, /<main class="am-page" aria-labelledby="/);
     assert.match(normalHtml, /<details class="am-compare">/);
     assert.doesNotMatch(normalHtml, /<details class="am-compare" open=""/);
     assert.match(normalHtml, /내보내기 선택은 이번 내보내기 작업용/);
