@@ -66,7 +66,9 @@ function ItemProductLink({ itemNumber, productName, rawUrl }: {
     aria-label={`${itemNumber}번 ${productName} 상품 링크 열기 (${link.host}, 새 탭)`}>상품 링크 열기 <span aria-hidden="true">↗</span></a>;
 }
 
-function RequestChips({ request, completed }: { request: Request; completed: ReadonlySet<string> }) {
+export function RequestChips({ request, completed, selectedCount = 0 }: {
+  request: Request; completed: ReadonlySet<string>; selectedCount?: number;
+}) {
   const { status, warnings, checksum } = request.classified;
   const items = parsedMessage(request)?.budgets.flatMap(budget => budget.items) ?? [];
   const done = items.filter(item => completed.has(approvalItemProgressKey(request.versionId, checksum, item.number))).length;
@@ -74,6 +76,7 @@ function RequestChips({ request, completed }: { request: Request; completed: Rea
     <span className={'am-chip am-chip--' + statusClasses[status]}>{statusLabels[status]}</span>
     {status !== 'resend' && warnings.some(warning => warning.code === 'resend') && <span className="am-chip am-chip--dup">재전송</span>}
     {receivedTime(request) === '미확인' && <span className="am-chip am-chip--notime">수신 시각 미확인</span>}
+    {selectedCount > 0 && <span className="am-chip am-chip--new">내보내기 선택 {selectedCount}개</span>}
     {items.length > 0 && <span className={`am-chip${done === items.length ? ' am-chip--ok' : ''}`}>{"처리 " + done + "/" + items.length + "개"}</span>}
   </span>;
 }
@@ -98,13 +101,14 @@ function RequestDetail({ request, itemNumbers, decision, onToggle, onDecision, h
   const itemCount = parsed?.budgets.reduce((count, budget) => count + budget.items.length, 0) ?? 0;
   const needsReview = classified.status === 'review';
   const needsResend = classified.warnings.some(warning => warning.code === 'resend');
+  const openCompare = needsReview || !parsed || itemCount === 0;
   const toggle = (numbers: readonly number[], checked: boolean) => onToggle(checked
     ? [...new Set([...itemNumbers, ...numbers])]
     : itemNumbers.filter(number => !numbers.includes(number)));
 
   return <section className="am-panel am-detail" aria-labelledby={headingId}>
     <h2 id={headingId} ref={headingRef} tabIndex={-1}>{requestTitle(request)}</h2>
-    <RequestChips request={request} completed={completed} />
+    <RequestChips request={request} completed={completed} selectedCount={itemNumbers.length} />
     <dl className="am-facts">
       <div className="am-fact"><dt>요청번호</dt><dd>{classified.requestId ?? '미확인'}</dd></div>
       <div className="am-fact"><dt>요청 부서</dt><dd>{department}</dd></div>
@@ -125,23 +129,7 @@ function RequestDetail({ request, itemNumbers, decision, onToggle, onDecision, h
         재전송 확인
       </label>}
     </div>}
-    <section className="am-compare" aria-labelledby={compareId}>
-      <h3 id={compareId}>원문과 파싱 결과 비교</h3>
-      <div className="am-cmp-grid">
-        <div className="am-cmp-col"><h4>수신 원문</h4><p className="am-sub" id={compareId + '-raw-note'}>원문은 수정·검증 없이 그대로 표시됩니다.</p><pre className="am-raw" aria-describedby={compareId + '-raw-note'}>{request.message.body}</pre></div>
-        <div className="am-cmp-col"><h4>파싱 결과</h4>
-          {parsed ? <dl className="am-parsed">
-            <div><dt>구매 목적</dt><dd>{parsed.purpose}</dd></div>
-            <div><dt>요청 부서</dt><dd>{department}</dd></div>
-            <div><dt>요청번호</dt><dd>{parsed.requestId}</dd></div>
-            <div><dt>형식</dt><dd>{parsed.formatVersion}</dd></div>
-            <div><dt>품목</dt><dd>{itemCount}개</dd></div>
-          </dl> : <p>해석된 요청 정보가 없습니다.</p>}
-        </div>
-      </div>
-    </section>
-    {itemCount > 0 && parsed && <CartComparison versionId={request.versionId}
-      messageItems={parsed.budgets.flatMap(budget => budget.items)} messageShippingGroups={parsed.shippingGroups} />}
+    {itemCount > 0 && <p className="am-sub">내보내기 선택은 이번 내보내기 작업용(새로고침 시 초기화)이며, 처리 완료는 이 브라우저에 저장됩니다.</p>}
     {parsed?.budgets.map((budget, index) => {
       const name = budget.budgetName ?? '예산 미지정';
       const numbers = budget.items.map(item => item.number);
@@ -182,6 +170,23 @@ function RequestDetail({ request, itemNumbers, decision, onToggle, onDecision, h
         </li>;
       })}</ul>
     </section>}
+    <details key={request.versionId} className="am-compare" open={openCompare}>
+      <summary id={compareId}>원문과 파싱 결과 비교{openCompare ? ' (확인 필요)' : ' (펼쳐서 보기)'}</summary>
+      <div className="am-cmp-grid">
+        <div className="am-cmp-col"><h4>수신 원문</h4><p className="am-sub" id={compareId + '-raw-note'}>원문은 수정·검증 없이 그대로 표시됩니다.</p><pre className="am-raw" aria-describedby={compareId + '-raw-note'}>{request.message.body}</pre></div>
+        <div className="am-cmp-col"><h4>파싱 결과</h4>
+          {parsed ? <dl className="am-parsed">
+            <div><dt>구매 목적</dt><dd>{parsed.purpose}</dd></div>
+            <div><dt>요청 부서</dt><dd>{department}</dd></div>
+            <div><dt>요청번호</dt><dd>{parsed.requestId}</dd></div>
+            <div><dt>형식</dt><dd>{parsed.formatVersion}</dd></div>
+            <div><dt>품목</dt><dd>{itemCount}개</dd></div>
+          </dl> : <p>해석된 요청 정보가 없습니다.</p>}
+        </div>
+      </div>
+    </details>
+    {itemCount > 0 && parsed && <CartComparison versionId={request.versionId}
+      messageItems={parsed.budgets.flatMap(budget => budget.items)} messageShippingGroups={parsed.shippingGroups} />}
   </section>;
 }
 
@@ -261,7 +266,8 @@ export function ApprovalManagement({ messages }: ApprovalManagementProps) {
               onClick={() => openRequest(request.versionId)}>
               <span className="am-req__row"><strong>{requestTitle(request)}</strong>
                 <span className="am-req__no">{request.classified.requestId ?? '요청번호 미확인'}</span></span>
-              <span className="am-req__meta">{receivedTime(request)}</span><RequestChips request={request} completed={completed} />
+              <span className="am-req__meta">{receivedTime(request)}</span><RequestChips request={request} completed={completed}
+                selectedCount={selected.find(entry => entry.request.versionId === request.versionId)?.itemNumbers.length ?? 0} />
             </button>
           </li>)}
         </ul>}

@@ -132,3 +132,78 @@ test('품의 관리 품목 표는 안전한 http/https 링크만 새 탭 링크�
     await server.close();
   }
 });
+
+test('품의 관리는 품목 표를 원문 비교보다 앞에 두고, 정상은 접힘·검토/실패는 펼침·요청별 선택 수를 구분한다', async () => {
+  const server = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] },
+    server: { middlewareMode: true, ws: false }, appType: 'custom' });
+  try {
+    const { ApprovalManagement, RequestChips } = await server.ssrLoadModule('/src/pages/approval-management/ApprovalManagement.tsx');
+    const item = {
+      ...createManualItem('gmarket', '합성 우선 품목'),
+      budgetId: 'b1', budgetName: '합성 예산',
+      productUrl: 'https://item.gmarket.co.kr/Item?goodscode=777777',
+    };
+    const built = buildPurchaseMessage({ purpose: '합성 정상 요청', requestId: 'TEST-PT5-ORDER', items: [item], shippingGroups: [] });
+    assert.ok(built.ok);
+
+    // 1. 정상 요청: 품목 표가 원문 비교보다 먼저 나오고 원문 비교는 기본 접힘
+    const normalHtml = renderToStaticMarkup(React.createElement(ApprovalManagement, {
+      messages: [{ message: { sourceId: 's', messageKey: 'ok-1', title: '(품의) 합성 정상 요청', body: built.text }, receivedAt: '2026-12-01T00:00:00Z' }],
+    }));
+    const itemsPos = normalHtml.indexOf('class="am-items"');
+    const comparePos = normalHtml.indexOf('class="am-compare"');
+    assert.ok(itemsPos > 0 && comparePos > 0, '품목 표와 원문 비교가 모두 있어야 한다');
+    assert.ok(itemsPos < comparePos, '정상 요청에서는 품목 표가 원문 비교보다 먼저 나와야 한다');
+    assert.match(normalHtml, /<details class="am-compare">/);
+    assert.doesNotMatch(normalHtml, /<details class="am-compare" open=""/);
+    assert.match(normalHtml, /내보내기 선택은 이번 내보내기 작업용/);
+    assert.match(normalHtml, /처리 완료는 이 브라우저에 저장됩니다/);
+    assert.ok(normalHtml.includes(built.text.split('\n')[0]), '원문 텍스트가 보존되어야 한다');
+
+    // 2. 검토 필요 요청(제목 누락): 원문 비교가 기본 펼침, 검토 내용 확인 유지
+    const reviewHtml = renderToStaticMarkup(React.createElement(ApprovalManagement, {
+      messages: [{ message: { sourceId: 's', messageKey: 'rev-1', title: null, body: built.text }, receivedAt: '2026-12-01T00:00:00Z' }],
+    }));
+    assert.match(reviewHtml, /<details class="am-compare" open=""/);
+    assert.match(reviewHtml, /검토 내용 확인/);
+
+    // 2-2. 재전송 요청(같은 요청번호 다른 키): 재전송 칩·재전송 확인 유지
+    const resendHtml = renderToStaticMarkup(React.createElement(ApprovalManagement, {
+      messages: [
+        { message: { sourceId: 's', messageKey: 'ok-1', title: '(품의) 합성 정상 요청', body: built.text }, receivedAt: '2026-12-01T00:00:00Z' },
+        { message: { sourceId: 's', messageKey: 'ok-2', title: '(품의) 합성 정상 요청', body: built.text }, receivedAt: '2026-12-01T01:00:00Z' },
+      ],
+    }));
+    assert.match(resendHtml, /재전송/);
+    assert.match(resendHtml, /상품 링크 열기/);
+
+    // 3. 파싱 실패(자유 형식): 원문 비교가 기본 펼침, 원문 보존
+    const freeBody = '(품의) 합성 자유 형식 요청\n연필 10자루 부탁드립니다.';
+    const failedHtml = renderToStaticMarkup(React.createElement(ApprovalManagement, {
+      messages: [{ message: { sourceId: 's', messageKey: 'free-1', title: '(품의) 합성 자유 형식 요청', body: freeBody }, receivedAt: '2026-12-01T00:00:00Z' }],
+    }));
+    assert.match(failedHtml, /<details class="am-compare" open=""/);
+    assert.match(failedHtml, /해석된 요청 정보가 없습니다/);
+    assert.match(failedHtml, /연필 10자루 부탁드립니다\./);
+
+    // 4. 요청별 내보내기 선택 수 칩 구분
+    assert.equal(typeof RequestChips, 'function', 'RequestChips가 export되어야 한다');
+    const fakeRequest = {
+      versionId: 'v1',
+      receivedAt: '2026-12-01T00:00:00Z',
+      message: { sourceId: 's', messageKey: 'ok-1', title: '(품의) 합성 정상 요청', body: built.text },
+      classified: {
+        status: 'new', sourceId: 's', messageKey: 'ok-1', requestId: 'TEST-PT5-ORDER',
+        checksum: 'abc', warnings: [], reviewReasons: [],
+        parse: { status: 'parsed', text: built.text, message: built.message },
+      },
+    };
+    const withSel = renderToStaticMarkup(React.createElement(RequestChips, { request: fakeRequest, completed: new Set(), selectedCount: 2 }));
+    assert.match(withSel, /내보내기 선택 2개/);
+    assert.match(withSel, /처리 0\/1개/);
+    const noSel = renderToStaticMarkup(React.createElement(RequestChips, { request: fakeRequest, completed: new Set(), selectedCount: 0 }));
+    assert.doesNotMatch(noSel, /내보내기 선택/);
+  } finally {
+    await server.close();
+  }
+});

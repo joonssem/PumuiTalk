@@ -110,6 +110,7 @@
 
 /* 원문·파싱 비교 */
 .am-compare{border:1px solid var(--am-line);border-radius:12px;padding:14px;background:#fbfcfe;margin-top:16px;min-width:0}
+.am-compare summary{cursor:pointer;font-weight:800;font-size:1rem;min-height:32px;display:flex;align-items:center}
 .am-compare[hidden]{display:none}
 .am-cmp-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
 .am-cmp-col{border:1px solid var(--am-line);border-radius:10px;background:#fff;padding:12px;min-width:0}

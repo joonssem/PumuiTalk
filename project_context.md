@@ -1,5 +1,11 @@
 # 개발 이어받기
 
+## UI·UX 3단계: 담당자 품목 우선 (2026-12-01)
+
+- PT_design이 합성 기대 실패 후 `src/pages/approval-management/ApprovalManagement.tsx`, `approval-management.css`, `ApprovalManagement.test.mjs`를 변경했다. 요청 정보와 경고 뒤에 품목·링크를 배치하고, 정상 요청의 원문 비교를 접으며 검토 필요·파싱 실패 시 기본 펼침을 유지한다. 내보내기 선택과 처리 완료의 차이 및 요청별 선택 수를 표시한다.
+- 관련 테스트 3개·전체 452개·타입 검사는 PT_design 보고, 표준 빌드는 PT_main 성공 확인. XLSX 크기 경고 유지. 실제 요청 전환·스크린리더·실제 수신 메시지는 미검증이다. 다음은 4단계 반응형·접근성 실측이다.
+
+
 ## UI·UX 2단계: 요청자 진행 흐름 (2026-12-01)
 
 - PT_design이 합성 기대 실패 후 `PurchaseRequest.tsx`, `inline/InlineSetup.tsx`, `inline/inline-state.ts`와 관련 테스트를 변경했다. 붙여넣기·분석 → 확인하고 담기 → 예산·금액·배송비 확인 → 메시지 복사의 4단계로 진행 표시와 패널 표제를 통일했다. 미확인·담당자 맡김과 쇼핑몰별 누적 안내는 유지한다.
