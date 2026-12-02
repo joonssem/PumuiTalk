@@ -3,7 +3,7 @@ import { compareCart, EMPTY_LINK_STATE, linkCartItem, unlinkCartItem } from '../
 import type { CartItemComparison, CartItemStatus } from '../../../domain/approval/cart-comparison.ts';
 import type { MessageAmount, MessageItem, MessageShippingGroup } from '../../../messenger/index.ts';
 import type { PurchaseItem, Shop } from '../../../parsers/types.ts';
-import { shopNames, shops } from '../../purchase-request/model.ts';
+import { shopNames, shops } from '../../../domain/shop.ts';
 import { analyzeComparisonInput } from './cart-input.ts';
 import type { ComparisonInput } from './cart-input.ts';
 

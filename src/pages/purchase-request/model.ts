@@ -1,23 +1,10 @@
 import type { PurchaseItem, Shop } from '../../parsers/types.ts';
-import { allShops } from '../../domain/shop.ts';
 
-export { allShops, shopNames } from '../../domain/shop.ts';
-// 준비 중 쇼핑몰은 분석·바로가기에 활성 항목으로 노출하지 않는다.
-export const shops = allShops.filter(shop => shop !== 'coupang');
-const id = () => crypto.randomUUID();
+export { allShops, shopNames, shops } from '../../domain/shop.ts';
+export { createManualItem } from '../../domain/purchase/item.ts';
 
 export function selectDraftItems(items: readonly PurchaseItem[]): PurchaseItem[] {
   return items.filter(item => item.selected && item.productName.trim());
-}
-
-export function createManualItem(shop: Shop, productName: string): PurchaseItem {
-  return { id: id(), importBatchId: id(), shop, seller: null, productId: null, productName, option: null, productUrl: null,
-    quantity: 1, unit: '개', selected: true, originalUnitPrice: null, discountedUnitPrice: null,
-    displayedOriginalAmount: null, displayedPayableAmount: null, discountAmount: null, calculatedAmount: null,
-    priceSource: 'unknown', priceVerified: false, shippingGroupId: null, displayedShippingFee: null,
-    shippingType: 'unknown', freeShippingThreshold: null, shippingFeeConfirmed: false, budgetId: null,
-    budgetName: null, purpose: null, parentItemId: null, importedAt: new Date().toISOString(),
-    parserVersion: 'manual', warnings: [], sourceEvidence: [], userVerified: false };
 }
 
 export function editItem(item: PurchaseItem, changes: Partial<PurchaseItem>): PurchaseItem {

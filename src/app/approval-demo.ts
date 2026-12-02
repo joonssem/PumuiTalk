@@ -1,7 +1,7 @@
 import type { RequestDepartment } from '../domain/purchase/request-department.ts';
 import type { ReceivedMessage } from '../domain/approval/index.ts';
 import { buildPurchaseMessage } from '../messenger/index.ts';
-import { createManualItem } from '../pages/purchase-request/model.ts';
+import { createManualItem } from '../domain/purchase/item.ts';
 
 export function makeApprovalDemo(): { message: ReceivedMessage; receivedAt: string | null }[] {
   function body(requestId: string, purpose: string, quantity: number, requestDepartment?: RequestDepartment) {
