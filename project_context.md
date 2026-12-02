@@ -12,6 +12,8 @@
 - 미검증: Windows 기본 파일 선택 창을 닫은 뒤의 포커스 복귀, 교무실·행정실 PC 실사용, 실제 쿨메신저 메시지·원본 DB. PT_design은 대기한다(7일 사용량 97%).
 - 남은 시간에 사용자 승인으로 BACKLOG 3번 구조 정리 중 동작이 바뀌지 않는 두 항목을 진행했다. `tsconfig.json` include를 `src`·`vite.config.ts`로 넓혔다(기존에도 import로 75개를 검사, 2개 추가, 오류 0). `.gitattributes`(`* text=auto eol=lf`, 이진 확장자)를 추가했고 `--renormalize` 결과 색인 변경은 없었다. 테스트에서만 쓰던 옛 미리보기 `buildPurchasePreview`를 제거했다. 옛 형식 문구만 보던 테스트 2개는 삭제했고(V1 '확인 전' 규칙은 `tests/messenger` 등에서 검증), 수정·분할 테스트 2개는 품목 상태를 직접 검사하도록 바꿨다. 전체 461개 통과·빌드 성공.
 - 이어서 중복 정의를 통합했다. 쇼핑몰 표시 이름 세 벌(`pages/purchase-request/model.ts`, `messenger/format.ts`, `export/approval-data.ts`)을 `src/domain/shop.ts`로 모으고 기존 export 이름(`shopNames`, `allShops`, `shopLabels`)은 재내보내기로 유지했다. G마켓·11번가·YES24 파서와 장바구니 대조의 상품 ID 정규식을 `src/parsers/product-id.ts`의 `productIdFromUrl`로 모았다. 새 `tests/parsers/product-id.test.mjs`(규칙 고정 1개, 정의 동일성 1개)는 동일성 검사의 기대 실패를 먼저 확인했다. 전체 463개 통과·빌드 성공. 품의 제목 정규식은 두 곳의 허용 괄호가 달라 보류했다.
+- 사용자에게 남은 항목의 우선순위를 보고한 뒤 승인받아 1·2순위를 진행했다. (1) 문서: DECISIONS에 2026-12-01 웹 배포 전환 결정을 추가하고, PRD(v0.5, 구현 기준선 12-02)·ARCHITECTURE·TECH_STACK의 Tauri·젠투 직접 수집·Windows 앱 데이터 폴더 서술을 웹 배포·붙여넣기 접수·작업 파일 기준으로 고쳤다. 젠투 연동 절은 보류 표시와 함께 조사 기록으로 남겼다. (2) `uuid` 권고: ExcelJS가 조건부 서식에서만 `v4()`를 인자 없이 쓰고 앱은 조건부 서식을 쓰지 않아 영향 경로 없음으로 판단, `--force` 미적용. 근거는 TECH_STACK에 기록했다.
+- 사용자가 PT_design 사용량 여유를 확인해 줘 오늘 세 번째 검증(실제 주소의 배율 125·150% 근사, 30품목·10건 이상 화면과 알림, 키보드만으로 두 업무 흐름 완주, IME 조합 중 Enter)을 읽기 전용으로 배정했다.
 
 ## 작업 파일 열기 접근성·아이콘 404 보완 (2026-12-02)
 
