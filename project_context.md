@@ -17,6 +17,7 @@
 - PT_design 3차 검증(실제 주소, `f3a8d73`): 결함 0건. 32품목·11건 화면의 알림 가시성·상세 포커스, 키보드만으로 구매 요청 4단계와 품의 관리(접수→TSV·Excel) 완주 통과. 근사 확인: deviceScaleFactor 1.25·1.5와 유효폭 5조합에서 가로 넘침·고정 막대 포커스 가림·알림 가림 0, CDP IME 조합 중 Enter로 목적·제목 입력칸 제출·값 소실 없음. 미검증: 품목명 수정 입력칸 IME, 쇼핑몰 필터 전환 후 카드 수, 실제 OS 배율·Microsoft 한글 IME.
 - 경미 참고 1건 수정: '품의 메시지 복사' 후 화면 전체 알림(`copyNotice`)과 `CopyResult`가 모두 `role=status`로 같은 전송 안내를 읽었다. 복사 결과는 `CopyResult` 한 곳에서만 알리고 전체 알림은 비우도록 바꾸고 쓰이지 않게 된 `copyNotice`를 제거했다. 소스 검사 테스트의 기대 실패를 먼저 확인했고 전체 464개 통과·빌드 성공.
 - 사용자가 30분 연장(17:20까지). PT_design에 4차 검증(복사 안내 수정 확인, 품목명 수정 입력칸 IME, 쇼핑몰 필터 전환)을 배정했다. 그동안 BACKLOG 3번의 '품의 관리·데모의 구매 화면 `model.ts` 의존'을 분리했다. `shops`를 `src/domain/shop.ts`, `createManualItem`을 새 `src/domain/purchase/item.ts`로 옮기고 `model.ts`는 같은 이름을 재내보내기한다. `approval-demo.ts`와 `CartComparison.tsx`는 도메인 모듈을 직접 쓴다. 새 `tests/structure/dependencies.test.mjs`의 기대 실패를 먼저 확인했고 전체 465개 통과·빌드 성공.
+- PT_design 4차 검증(실제 주소, `4f51045`): 결함 0건. 복사 성공·실패(권한 거부) 모두 복사·전송 안내 `role=status` 노드가 정확히 1개, 전체 알림 비어 있음, 실패 시 메시지 상자 포커스·전체 선택 유지, 메시지 수정 시 안내 사라짐. 쇼핑몰 필터 G마켓 12·11번가 10·YES24 10·전체 32 일치, 선택·검색 조합 정상, 필터 변경 후 포커스 유지·불필요한 알림 없음. 품목명 수정 입력칸 IME는 근사 확인(세부는 PT_design pane 보고).
 
 ## 작업 파일 열기 접근성·아이콘 404 보완 (2026-12-02)
 
