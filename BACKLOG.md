@@ -60,8 +60,8 @@
 - 쇼핑몰 표시 이름, 상품 ID 추출 규칙, 품의 제목 정규식의 중복 정의를 합친다.
 - 품의 관리와 데모가 구매 화면의 `model.ts`에 의존하는 부분을 분리한다.
 - `PurchaseRequest.tsx`에 몰린 상태를 분리하고, 두 벌인 예산·배송비 입력을 정리한다.
-- 테스트만 사용하는 `buildPurchasePreview`를 제거한다. 옛 합성 형식 파서 경로는 2번 이후 제거한다.
-- `tsconfig.json` 검사 범위를 `src` 전체로 넓히고 `.gitattributes`를 추가한다.
+- (2026-12-02 완료) 테스트만 사용하는 `buildPurchasePreview`를 제거했다. 옛 합성 형식 파서 경로는 2번 이후 제거한다.
+- (2026-12-02 완료) `tsconfig.json` 검사 범위를 `src` 전체로 넓히고 `.gitattributes`를 추가했다.
 - `TECH_STACK.md`와 파서 문서를 현재 상태에 맞춘다.
 
 ### 5번에 포함할 빠진 기능

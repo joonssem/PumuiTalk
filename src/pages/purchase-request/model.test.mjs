@@ -7,7 +7,7 @@ import { buildPurchaseMessage, parsePurchaseMessage } from '../../messenger/inde
 import { createPurchaseDraftStore } from '../../storage/purchase-draft.ts';
 import { assignBudget, clearBudgetSplit, countableItems, splitItemByBudget } from '../../domain/budget/index.ts';
 import assert from 'node:assert/strict';
-import { buildPurchasePreview, createManualItem, editItem, filterItems, selectDraftItems } from './model.ts';
+import { createManualItem, editItem, filterItems, selectDraftItems } from './model.ts';
 
 test('직접 등록한 합성 품목을 수정하면 확인 상태와 계산값이 갱신된다', () => {
   const item = createManualItem('gmarket', '합성 연필');
@@ -23,48 +23,16 @@ test('검색과 쇼핑몰 및 선택 필터를 함께 적용한다', () => {
   assert.deepEqual(filterItems([a, b], '', 'all', 'selected').map(i => i.id), [a.id]);
 });
 
-test('미리보기는 선택된 유효 품목만 표시하고 미확인 금액을 보존한다', () => {
-  const a = { ...createManualItem('gmarket', '합성 연필'), quantity: 2, discountedUnitPrice: 500, calculatedAmount: 1000 };
-  const b = { ...createManualItem('yes24', '합성 도서'), quantity: null };
-  const hidden = { ...createManualItem('gmarket', '제외 품목'), selected: false };
-  const preview = buildPurchasePreview('수업 준비', [a, b, hidden]);
-  assert.match(preview, /^\(품의\) 수업 준비/);
-  assert.match(preview, /수량 2개 · 단가 500원\(확인 전\) · 상품금액 1,000원\(확인 전\)/);
-  assert.match(preview, /수량 미확인 · 단가 미확인 · 상품금액 미확인/);
-  assert.doesNotMatch(preview, /미확인\(확인 전\)/);
-  assert.match(preview, /미확인 상품금액 1개/);
-  assert.doesNotMatch(preview, /제외 품목/);
-});
-
-test('확인된 금액에는 표시를 붙이지 않고 합계에 포함된 확인 전 금액의 품목 수를 밝힌다', () => {
-  const priced = (name, verified) => ({
-    ...createManualItem('gmarket', name), quantity: 1, discountedUnitPrice: 1000, calculatedAmount: 1000, ...verified,
-  });
-  const byShop = priced('합성 소계 대조', { priceVerified: true });
-  const byUser = priced('합성 담당자 확인', { userVerified: true });
-  const pendingA = priced('합성 확인 전 A', {});
-  const pendingB = priced('합성 확인 전 B', {});
-  const missing = { ...createManualItem('yes24', '합성 금액 없음'), quantity: 1 };
-
-  const allConfirmed = buildPurchasePreview('수업 준비', [byShop, byUser]);
-  assert.doesNotMatch(allConfirmed, /확인 전/);
-  assert.match(allConfirmed, /상품금액 합계 2,000원\n배송비 별도$/);
-
-  const mixed = buildPurchasePreview('수업 준비', [byShop, pendingA, pendingB, missing]);
-  assert.match(mixed, /합성 소계 대조 \[G마켓\]\n수량 1개 · 단가 1,000원 · 상품금액 1,000원/);
-  assert.equal((mixed.match(/1,000원\(확인 전\)/g) ?? []).length, 4);
-  // 미확인 금액은 합계에 넣지 않고 따로 센다. 확인 전 금액은 합계에 포함되므로 품목 수를 밝힌다.
-  assert.match(mixed, /확인 가능한 상품금액 합계 3,000원 \(확인 전 금액 2개 포함\)\n미확인 상품금액 1개 · 배송비 별도/);
-});
-
-test('수정으로 확인 상태가 풀린 품목은 다시 확인 전으로 표시된다', () => {
-  const verified = { ...createManualItem('gmarket', '합성 지우개'), quantity: 1, discountedUnitPrice: 300, calculatedAmount: 300, userVerified: true };
-  assert.doesNotMatch(buildPurchasePreview('', [verified]), /확인 전/);
+test('수정으로 확인 상태가 풀린 품목은 다시 확인 전이 되고 계산 금액이 갱신된다', () => {
+  const verified = { ...createManualItem('gmarket', '합성 지우개'), quantity: 1, discountedUnitPrice: 300, calculatedAmount: 300, priceVerified: true, userVerified: true };
   const edited = editItem(verified, { quantity: 2 });
-  assert.match(buildPurchasePreview('', [edited]), /상품금액 600원\(확인 전\)[\s\S]*합계 600원 \(확인 전 금액 1개 포함\)/);
+  assert.equal(edited.calculatedAmount, 600);
+  assert.equal(edited.priceVerified, false);
+  assert.equal(edited.userVerified, false);
+  assert.equal(edited.priceSource, 'user');
 });
 
-// 합성 자료로 금액 재확인, 집계, 분할 해제 후 미리보기를 검증한다.
+// 합성 자료로 금액 재확인, 집계, 분할 해제를 검증한다. 메시지 문구는 tests/messenger에서 검증한다.
 test('분할 원본은 메시지 합계에서 제외하고 해제하면 원래 수량을 복원한다', () => {
   const original = { ...createManualItem('gmarket', '합성 세트'), quantity: 3, calculatedAmount: 1000 };
   const allocations = [
@@ -74,14 +42,13 @@ test('분할 원본은 메시지 합계에서 제외하고 해제하면 원래 �
   assert.equal(splitItemByBudget([original], original.id, allocations).needsConfirmation, true);
   const confirmed = splitItemByBudget([original], original.id, allocations.map((row, index) => ({ ...row, confirmedAmount: index === 0 ? 300 : 700 })));
   assert.equal(confirmed.ok, true);
-  const preview = buildPurchasePreview('수업 준비', countableItems(confirmed.items));
-  assert.match(preview, /예산 학급 운영비/);
-  assert.match(preview, /예산 교육활동비/);
-  assert.match(preview, /합계 1,000원/);
-  assert.equal((preview.match(/합성 세트/g) ?? []).length, 2);
+  const counted = countableItems(confirmed.items);
+  assert.deepEqual(counted.map(item => item.budgetName), ['학급 운영비', '교육활동비']);
+  assert.deepEqual(counted.map(item => item.productName), ['합성 세트', '합성 세트']);
+  assert.equal(counted.reduce((sum, item) => sum + (item.calculatedAmount ?? 0), 0), 1000);
   const restored = clearBudgetSplit(confirmed.items, original.id);
   assert.equal(restored.ok, true);
-  assert.match(buildPurchasePreview('', countableItems(restored.items)), /수량 3개/);
+  assert.deepEqual(countableItems(restored.items).map(item => item.quantity), [3]);
 });
 
 test('저장·복구한 요청번호와 예산 분할 품목으로 V1 메시지를 왕복한다', () => {

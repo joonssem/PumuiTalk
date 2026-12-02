@@ -1,0 +1,10 @@
+# 저장소와 작업 폴더 모두 LF로 맞춘다. Windows의 core.autocrlf=true에서 생기는
+# "LF will be replaced by CRLF" 경고와 CRLF/LF 혼합 파일을 막는다.
+* text=auto eol=lf
+
+# 이진 파일은 줄바꿈을 변환하지 않는다.
+*.png binary
+*.jpg binary
+*.ico binary
+*.xlsx binary
+*.udb binary
