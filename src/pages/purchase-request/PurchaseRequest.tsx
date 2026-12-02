@@ -45,7 +45,6 @@ import { itemTodo } from './status/item-todo.ts';
 import type { ItemTodo } from './status/item-todo.ts';
 import { AnalysisReview, ReviewReminder, reviewAnchor, reviewLabels } from './review/AnalysisReview.tsx';
 import { CopyResult } from './send/CopyResult.tsx';
-import { copyNotice } from './send/send-guide.ts';
 import type { CopyState } from './send/send-guide.ts';
 import './highlight.css';
 
@@ -297,7 +296,6 @@ export function PurchaseRequest() {
   useEffect(() => {
     if (!copyState || copyState.text === savedPreview) return;
     setCopyState(null);
-    setNotice(previous => previous === copyNotice(copyState.ok) ? '' : previous);
   }, [copyState, savedPreview]);
   const draftDuplicates = new Set(findPotentialDuplicates(items, chosen).map(match => match.incomingItemId));
   const addLabel = addButtonLabel(chosen.length, drafts.length - chosen.length, draftDuplicates.size > 0);
@@ -530,7 +528,8 @@ export function PurchaseRequest() {
       ok = false;
     }
     setCopyState({ ok, text });
-    setNotice(copyNotice(ok));
+    // 결과와 전송 안내는 복사 버튼 아래 CopyResult(role=status) 한 곳에서 알린다. 이전 알림이 함께 읽히지 않게 비운다.
+    setNotice('');
     if (!ok) {
       const box = document.getElementById('message-text') as HTMLTextAreaElement | null;
       box?.focus();

@@ -5,14 +5,21 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 import { buildSteps } from '../inline/inline-state.ts';
-import { copyNotice, SEND_GUIDE } from './send-guide.ts';
+import fs from 'node:fs';
+import { SEND_GUIDE } from './send-guide.ts';
 
 const guide = '복사한 메시지를 쿨메신저에서 품의 담당자에게 붙여넣어 보내 주세요.';
 
 test('복사 성공과 실패 알림 모두 품의 담당자에게 보내라고 안내한다', () => {
   assert.equal(SEND_GUIDE, guide);
-  assert.equal(copyNotice(true), `품의 메시지를 복사했습니다. ${guide}`);
-  assert.equal(copyNotice(false), `미리보기에서 메시지를 직접 선택해 복사해 주세요. ${guide}`);
+});
+
+test('복사 결과는 복사 결과 상자 한 곳에서만 알려 스크린리더가 같은 안내를 두 번 읽지 않는다', () => {
+  const page = fs.readFileSync(new URL('../PurchaseRequest.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(page, /copyNotice/);
+  assert.doesNotMatch(page, /SEND_GUIDE/);
+  const sendGuide = fs.readFileSync(new URL('./send-guide.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(sendGuide, /copyNotice/);
 });
 
 test('진행 단계의 복사 설명도 품의 담당자를 받는 사람으로 알린다', () => {
