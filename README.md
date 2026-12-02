@@ -26,6 +26,8 @@
 
 작업 파일에는 받은 메시지 원문이 들어 있으므로 학교 저장장치에만 보관합니다.
 
+학교 PC에서 처음 점검할 때는 [실사용 점검 체크리스트](docs/field-checklist.md)를 따릅니다.
+
 ## 개발
 
 `main`에 푸시하면 GitHub Actions가 `npm test`와 `npm run build`를 통과한 결과물(`dist`)만 위 주소에 게시합니다([워크플로](.github/workflows/deploy-pages.yml)).
