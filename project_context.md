@@ -1,5 +1,13 @@
 # 개발 이어받기
 
+## 작업 파일 열기 접근성·아이콘 404 보완 (2026-12-02)
+
+- PT_design(w5:p7)이 커밋 `9c769dd`를 합성 자료·격리 브라우저로 읽기 전용 검증했다. 정적 빌드·`/PumuiTalk/` 하위 경로, 빈 목록 시작과 합성 예시 분리, 수동 접수·일반 메시지 차단, 작업 파일 왕복과 손상·미래 버전·10MiB 초과 거부, 기록 비우기의 구매 요청 초안 유지, 1280/390/320px 가로 넘침 0은 통과로 보고했다.
+- PT_main이 보고된 결함 3건을 코드로 확인해 수정했다. 숨김 파일 입력칸에 `tabIndex={-1}`·`aria-hidden`을 지정해 Tab 순서에서 뺐다. 작업 파일을 불러오면 첫 요청 상세 제목으로 포커스를 옮기고, 메시지가 없으면 '작업 파일 열기' 버튼으로 옮긴다(`firstWorkspaceVersionId`). `index.html`에 `data:` 아이콘을 지정해 `/favicon.ico` 404를 없앴다.
+- 변경 파일: `src/pages/approval-management/ApprovalManagement.tsx`, `ApprovalManagement.test.mjs`, `index.html`, `src/app/app-mode.test.mjs`, `project_context.md`.
+- 검증: 새 테스트 3개의 기대 실패를 먼저 확인한 뒤 전체 `npm test` 463개 통과(실패 0, 건너뜀 0), `npm run build` 성공(기존 XLSX 청크 937.27 kB 경고 유지). 수정 후 브라우저 재검증과 실제 GitHub Pages 주소, Windows 파일 선택 창을 닫은 뒤의 포커스 복귀, 실제 쿨메신저 메시지는 미검증이다.
+
+
 ## 웹 배포·품의 관리 수동 접수 및 작업 파일 전환 (2026-12-01)
 
 - 사용자 결정: 교무실·행정실 모두 GitHub 접속 가능 확인. 1차 배포를 설치형(Tauri/Electron) 대신 GitHub Pages 정적 웹앱으로 전환하고, 젠투 `.udb` DB 자동 수집은 보류한다. 담당자 동선은 자기 PC 붙여넣기 접수 → 작업 파일(JSON) 저장장치 저장 → 행정실 PC 파일 열기·안전한 상품 링크로 구매 진행 → '이 브라우저 기록 비우기'로 공용 PC 흔적 정리다.

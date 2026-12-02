@@ -231,3 +231,35 @@ test('품의 관리는 기본 빈 목록으로 시작하고 메시지 붙여넣�
     await server.close();
   }
 });
+
+test('숨김 작업 파일 입력칸은 Tab 순서와 접근성 트리에서 빠지고 버튼이 접근 이름을 맡는다', async () => {
+  const server = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] },
+    server: { middlewareMode: true, ws: false }, appType: 'custom' });
+  try {
+    const { ApprovalManagement } = await server.ssrLoadModule('/src/pages/approval-management/ApprovalManagement.tsx');
+    const html = renderToStaticMarkup(React.createElement(ApprovalManagement, {}));
+    const input = html.match(/<input[^>]*type="file"[^>]*>/)?.[0];
+    assert.ok(input, '파일 입력칸');
+    assert.match(input, /tabindex="-1"/);
+    assert.match(input, /aria-hidden="true"/);
+    assert.doesNotMatch(input, /aria-label=/);
+    assert.match(html, />작업 파일 열기<\/button>/);
+  } finally {
+    await server.close();
+  }
+});
+
+test('작업 파일을 불러온 뒤 첫 품의 요청 상세로 포커스를 옮길 대상을 정한다', async () => {
+  const server = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] },
+    server: { middlewareMode: true, ws: false }, appType: 'custom' });
+  try {
+    const { firstWorkspaceVersionId } = await server.ssrLoadModule('/src/pages/approval-management/ApprovalManagement.tsx');
+    assert.equal(firstWorkspaceVersionId([]), null);
+    assert.equal(firstWorkspaceVersionId([
+      { message: { sourceId: 'synthetic', messageKey: 'k1', title: '(품의) 합성', body: '합성' }, receivedAt: null },
+      { message: { sourceId: 'synthetic', messageKey: 'k2', title: '(품의) 합성 2', body: '합성' }, receivedAt: null },
+    ]), JSON.stringify(['synthetic', 'k1']));
+  } finally {
+    await server.close();
+  }
+});

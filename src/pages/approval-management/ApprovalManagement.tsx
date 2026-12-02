@@ -216,6 +216,12 @@ export function ExportIssues({ label, issues, sources, onOpen }: {
   })}</ul>;
 }
 
+/** 작업 파일을 불러온 뒤 포커스를 옮길 첫 요청의 versionId. 메시지가 없으면 null. */
+export function firstWorkspaceVersionId(messages: readonly ApprovalWorkspaceEntry[]): string | null {
+  const first = messages[0];
+  return first ? JSON.stringify([first.message.sourceId, first.message.messageKey]) : null;
+}
+
 export function ApprovalManagement({ messages, demoMessages }: ApprovalManagementProps) {
   const [entries, setEntries] = useState<readonly ApprovalWorkspaceEntry[]>(() => [...(messages ?? [])]);
   const [pasteTitle, setPasteTitle] = useState('');
@@ -223,6 +229,7 @@ export function ApprovalManagement({ messages, demoMessages }: ApprovalManagemen
   const [workspaceNotice, setWorkspaceNotice] = useState('');
   const [workspaceError, setWorkspaceError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const openFileButtonRef = useRef<HTMLButtonElement>(null);
   const pasteTitleId = useId();
   const pasteBodyId = useId();
   const [openedRequest, setOpenedRequest] = useState<{ versionId: string } | null>(null);
@@ -311,7 +318,9 @@ export function ApprovalManagement({ messages, demoMessages }: ApprovalManagemen
       const nextCompleted = new Set(parsed.workspace.completedKeys);
       setCompleted(nextCompleted);
       setProgressError(progressStore.save(nextCompleted) ? '' : '불러온 처리 상태를 이 브라우저에 저장하지 못했습니다.');
-      setOpenedRequest(null);
+      const firstVersionId = firstWorkspaceVersionId(parsed.workspace.messages);
+      if (firstVersionId) setOpenedRequest({ versionId: firstVersionId });
+      else { setOpenedRequest(null); openFileButtonRef.current?.focus(); }
       setWorkspaceNotice(`작업 파일에서 ${parsed.workspace.messages.length}건의 메시지를 불러왔습니다.`);
     } catch {
       setWorkspaceError('작업 파일을 읽지 못했습니다. 파일을 다시 확인해 주세요.');
@@ -364,13 +373,13 @@ export function ApprovalManagement({ messages, demoMessages }: ApprovalManagemen
     <header className="am-head">
       <h1 id={headingId}>수신 품의 관리</h1>
       <div className="am-workspace-tools" role="group" aria-label="작업 파일과 브라우저 기록 관리">
-        <input ref={fileInputRef} type="file" accept=".json,application/json" className="am-sr-only" aria-label="작업 파일 선택"
+        <input ref={fileInputRef} type="file" accept=".json,application/json" className="am-sr-only" tabIndex={-1} aria-hidden="true"
           onChange={event => {
             const file = event.currentTarget.files?.[0] ?? null;
             event.currentTarget.value = '';
             void loadWorkspaceFile(file);
           }} />
-        <button type="button" className="am-btn" onClick={() => fileInputRef.current?.click()}>작업 파일 열기</button>
+        <button ref={openFileButtonRef} type="button" className="am-btn" onClick={() => fileInputRef.current?.click()}>작업 파일 열기</button>
         <button type="button" className="am-btn" onClick={saveWorkspaceFile}>작업 파일 저장</button>
         {demoMessages && demoMessages.length > 0 && <button type="button" className="am-btn" onClick={loadDemoMessages}>합성 예시 불러오기</button>}
         <button type="button" className="am-btn am-btn--danger" onClick={clearBrowserRecords}>이 브라우저 기록 비우기</button>

@@ -23,3 +23,10 @@ test('Vite 설정은 GitHub Pages 하위 경로에서도 동작하도록 상대 
   const config = fs.readFileSync(new URL('../../vite.config.ts', import.meta.url), 'utf8');
   assert.match(config, /base:\s*['"]\.\/['"]/);
 });
+
+test('index.html은 아이콘을 직접 지정해 정적 배포에서 /favicon.ico 요청 404를 만들지 않는다', () => {
+  const html = fs.readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+  const icon = html.match(/<link[^>]*rel="icon"[^>]*>/)?.[0];
+  assert.ok(icon, '아이콘 링크');
+  assert.doesNotMatch(icon, /href="\//, '절대 경로 아이콘은 하위 경로 배포에서 깨진다');
+});
