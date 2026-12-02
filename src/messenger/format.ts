@@ -2,6 +2,7 @@
 import type { Shop, Won } from '../parsers/types.ts';
 import { isRequestDepartment, requestDepartments } from '../domain/purchase/request-department.ts';
 import type { RequestDepartment } from '../domain/purchase/request-department.ts';
+import { shopNames } from '../domain/shop.ts';
 
 export const MESSAGE_FORMAT_VERSION = 'V1';
 
@@ -86,10 +87,7 @@ export function parseDepartment(value: string): RequestDepartment | null {
   return requestDepartments[match[2]] === match[1] ? match[2] : null;
 }
 
-export const shopLabels: Record<Shop, string> = {
-  gmarket: 'G마켓', iscreammall: '아이스크림몰', elevenst: '11번가', yes24: 'YES24',
-  emart: '이마트몰', kyobo: '교보문고', coupang: '쿠팡',
-};
+export const shopLabels = shopNames;
 export const shopByLabel = new Map(Object.entries(shopLabels).map(([shop, label]) => [label, shop as Shop]));
 
 // 값 인코딩: 개행·탭·역슬래시와 앞뒤 공백을 이스케이프해 한 줄에 담는다.

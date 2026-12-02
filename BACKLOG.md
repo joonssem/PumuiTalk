@@ -57,7 +57,7 @@
 ### 3번: 구조 정리
 
 - `PurchaseItem` 등 공통 타입을 `parsers/types.ts`에서 도메인 쪽으로 옮긴다.
-- 쇼핑몰 표시 이름, 상품 ID 추출 규칙, 품의 제목 정규식의 중복 정의를 합친다.
+- 쇼핑몰 표시 이름, 상품 ID 추출 규칙, 품의 제목 정규식의 중복 정의를 합친다. (2026-12-02 표시 이름은 `src/domain/shop.ts`, 상품 ID는 `src/parsers/product-id.ts`로 통합. 품의 제목 정규식은 `domain/approval`(NFKC 후 반각 괄호)과 `messenger/parse`(전각 괄호 포함)의 허용 범위가 달라 동작 변경 없이 합칠 수 없어 보류. 클립보드 링크 모듈의 URL 정규화 규칙은 목적이 달라 제외)
 - 품의 관리와 데모가 구매 화면의 `model.ts`에 의존하는 부분을 분리한다.
 - `PurchaseRequest.tsx`에 몰린 상태를 분리하고, 두 벌인 예산·배송비 입력을 정리한다.
 - (2026-12-02 완료) 테스트만 사용하는 `buildPurchasePreview`를 제거했다. 옛 합성 형식 파서 경로는 2번 이후 제거한다.

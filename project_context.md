@@ -11,6 +11,7 @@
 - README 검토 제안 4건을 PT_main이 코드의 버튼 이름·저장 범위와 대조해 반영했다: 브라우저 저장 범위와 새로고침 시 초기화, 실제 버튼 이름, '(품의)' 접수 조건, 공용 PC의 xlsx 사본·구매 요청 초안 정리('새 요청'은 예산 목록을 남김).
 - 미검증: Windows 기본 파일 선택 창을 닫은 뒤의 포커스 복귀, 교무실·행정실 PC 실사용, 실제 쿨메신저 메시지·원본 DB. PT_design은 대기한다(7일 사용량 97%).
 - 남은 시간에 사용자 승인으로 BACKLOG 3번 구조 정리 중 동작이 바뀌지 않는 두 항목을 진행했다. `tsconfig.json` include를 `src`·`vite.config.ts`로 넓혔다(기존에도 import로 75개를 검사, 2개 추가, 오류 0). `.gitattributes`(`* text=auto eol=lf`, 이진 확장자)를 추가했고 `--renormalize` 결과 색인 변경은 없었다. 테스트에서만 쓰던 옛 미리보기 `buildPurchasePreview`를 제거했다. 옛 형식 문구만 보던 테스트 2개는 삭제했고(V1 '확인 전' 규칙은 `tests/messenger` 등에서 검증), 수정·분할 테스트 2개는 품목 상태를 직접 검사하도록 바꿨다. 전체 461개 통과·빌드 성공.
+- 이어서 중복 정의를 통합했다. 쇼핑몰 표시 이름 세 벌(`pages/purchase-request/model.ts`, `messenger/format.ts`, `export/approval-data.ts`)을 `src/domain/shop.ts`로 모으고 기존 export 이름(`shopNames`, `allShops`, `shopLabels`)은 재내보내기로 유지했다. G마켓·11번가·YES24 파서와 장바구니 대조의 상품 ID 정규식을 `src/parsers/product-id.ts`의 `productIdFromUrl`로 모았다. 새 `tests/parsers/product-id.test.mjs`(규칙 고정 1개, 정의 동일성 1개)는 동일성 검사의 기대 실패를 먼저 확인했다. 전체 463개 통과·빌드 성공. 품의 제목 정규식은 두 곳의 허용 괄호가 달라 보류했다.
 
 ## 작업 파일 열기 접근성·아이콘 404 보완 (2026-12-02)
 

@@ -4,6 +4,7 @@ import {
 } from './cartCommon.ts';
 import type { Draft, Line, Section } from './cartCommon.ts';
 import type { Evidence, NormalizedInput, ShopParser, Warning } from './types.ts';
+import { productIdFromUrl } from './product-id.ts';
 
 export const GMARKET_PARSER_VERSION = 'gmarket-0.1.0';
 
@@ -33,10 +34,7 @@ function appendOption(draft: Draft, value: string): void {
   draft.option = draft.option ? `${draft.option} / ${value}` : value;
 }
 
-function productIdOf(url: string | null): string | null {
-  if (!url) return null;
-  return /goodscode=(\d+)/i.exec(url)?.[1] ?? /\/item\/(\d+)/i.exec(url)?.[1] ?? null;
-}
+const productIdOf = (url: string | null) => productIdFromUrl('gmarket', url);
 
 function newDraft(seller: string | null): Draft {
   return {

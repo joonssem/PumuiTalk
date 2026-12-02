@@ -1,5 +1,6 @@
 // 내보내기 전 검토(evaluateExportSelection) 결과로 품의 내보내기 표를 만든다. XLSX·TSV 직렬화는 다른 모듈이 맡는다.
 import { requestDepartmentLabel } from '../domain/purchase/request-department.ts';
+import { shopNames } from '../domain/shop.ts';
 import type { ExportReview, ReviewableVersion, WarningCode } from '../domain/approval/review.ts';
 import type { MessageAmount, MessageShippingGroup } from '../messenger/index.ts';
 
@@ -26,7 +27,6 @@ export type BuildApprovalExportResult =
   };
 
 const UNKNOWN = '미확인';
-const shopLabels: Record<string, string> = { gmarket: 'G마켓', iscreammall: '아이스크림몰', elevenst: '11번가', yes24: 'YES24', emart: '이마트몰', kyobo: '교보문고', coupang: '쿠팡' };
 const warningLabels: Record<WarningCode, string> = {
   'receive-time-unknown': '수신 시각 미확인',
   'shipping-unconfirmed': '배송비 미확정',
@@ -94,7 +94,7 @@ export function buildApprovalExportWorkbook(
       number++;
       itemRows.push([
         number, ...common(budgetName ?? (budgetId === null ? '예산 미지정' : budgetId)),
-        item.shop === null ? UNKNOWN : shopLabels[item.shop], item.seller, item.productName, item.option,
+        item.shop === null ? UNKNOWN : shopNames[item.shop], item.seller, item.productName, item.option,
         item.unit, item.quantity, item.unitPrice.value, item.amount.value, statusLabel(item.amount),
         itemShippingText(item.shipping), null, item.productUrl, null,
       ]);

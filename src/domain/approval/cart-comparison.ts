@@ -4,6 +4,7 @@
 import type { MessageAmount, MessageItem, MessageShippingGroup } from '../../messenger/index.ts';
 import { applyPriceBasis, hasCouponPrice } from '../purchase/price-basis.ts';
 import type { ParseResult, PurchaseItem, Shop, ShippingGroup } from '../../parsers/types.ts';
+import { productIdFromUrl } from '../../parsers/product-id.ts';
 
 export type CartLink = { itemNumber: number; cartItemId: string };
 /** links: 사용자가 직접 연결한 쌍. detached: 사용자가 해제해 자동 연결하지 않을 품목 번호. */
@@ -91,15 +92,7 @@ export function unlinkCartItem(state: CartLinkState, itemNumber: number): CartLi
 // ---- 식별 ----
 
 /** 파서와 같은 규칙으로 상세 URL에서 상품 ID를 뽑는다. 아이스크림몰은 ID 규칙이 없어 URL로만 비교한다. */
-export function productIdFromUrl(shop: Shop, url: string | null): string | null {
-  if (!url) return null;
-  switch (shop) {
-    case 'gmarket': return /goodscode=(\d+)/i.exec(url)?.[1] ?? /\/item\/(\d+)/i.exec(url)?.[1] ?? null;
-    case 'elevenst': return /\/products\/(\d+)/i.exec(url)?.[1] ?? /[?&](?:prdNo|productNo)=(\d+)/i.exec(url)?.[1] ?? null;
-    case 'yes24': return /\/goods\/(\d+)/i.exec(url)?.[1] ?? null;
-    default: return null;
-  }
-}
+export { productIdFromUrl };
 
 /** 호스트 대소문자·http/https·조각(#)·끝 슬래시·쿼리 순서 차이를 없앤다. 해석할 수 없으면 null. */
 export function normalizeProductUrl(url: string | null): string | null {

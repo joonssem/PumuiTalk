@@ -1,6 +1,7 @@
 import { assemble, amountsIn, lineEvidence, parseLink, parseShipping, splitLines, toWon } from './cartCommon.ts';
 import type { Draft, Line, Section, ShippingObservation } from './cartCommon.ts';
 import type { ShopParser, Warning } from './types.ts';
+import { productIdFromUrl } from './product-id.ts';
 
 // 실제 복사본(2026-11) 형식: '[도서] 제목' → '정가 판매가 (N% 할인) YES포인트' → 수량 숫자 줄 → '수량감소수량증가'
 // → '변경 줄합계' → 도착 예정·버튼 줄. 수량 버튼 줄에 숫자가 없고 '[분류] 제목' 줄이 있으면 이 형식으로 읽는다.
@@ -190,7 +191,7 @@ export const yes24Parser: ShopParser = {
     const isMetadata = (t: string) => /^(?:정가|판매가|할인가|포인트|변경|배송비|무료\s*배송|묶음\s*배송)\b/.test(t)
       || /^(?:정가|판매가|할인가|포인트|변경|배송비|무료\s*배송|묶음\s*배송)\s*[:：\d]/.test(t);
     const makeDraft = (name: string, line: Line, url: string | null): Draft => ({
-      seller: null, productName: name, productId: url ? /\/goods\/(\d+)/i.exec(url)?.[1] ?? null : null,
+      seller: null, productName: name, productId: productIdFromUrl('yes24', url ?? null),
       productUrl: url, option: null, quantity: null, unit: null, original: null, payable: null,
       priceBasis: 'total', shipping: null, evidence: [lineEvidence(input, line, 'product-name')], warnings: [],
     });

@@ -3,6 +3,7 @@ import {
 } from './cartCommon.ts';
 import type { Draft, Section, ShippingObservation } from './cartCommon.ts';
 import type { Evidence, NormalizedInput, ShopParser, Warning } from './types.ts';
+import { productIdFromUrl } from './product-id.ts';
 
 export const ELEVENST_PARSER_VERSION = 'elevenst-0.1.0';
 
@@ -32,10 +33,7 @@ const PLAIN_NUMBER = /^\d{1,4}$/;
 const DISCOUNT_PRICE = /할인\s*모음가\s*[:：]?\s*(\d{1,3}(?:,\d{3})+|\d+)\s*원/;
 const SALE_PRICE = /판매가\s*[:：]?\s*(\d{1,3}(?:,\d{3})+|\d+)\s*원/;
 
-function productIdOf(url: string | null): string | null {
-  if (!url) return null;
-  return /\/products\/(\d+)/i.exec(url)?.[1] ?? /[?&](?:prdNo|productNo)=(\d+)/i.exec(url)?.[1] ?? null;
-}
+const productIdOf = (url: string | null) => productIdFromUrl('elevenst', url);
 
 function newDraft(seller: string | null): Draft {
   return {
