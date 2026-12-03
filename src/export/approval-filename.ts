@@ -9,9 +9,18 @@ const seoulClock = new Intl.DateTimeFormat('en-GB', {
   hourCycle: 'h23',
 });
 
-export function approvalExportFilename(date: Date): string {
+function seoulStamp(date: Date): string {
   const { year, month, day, hour, minute, second } = Object.fromEntries(
     seoulClock.formatToParts(date).map(({ type, value }) => [type, value]),
   );
-  return `품의톡_품의자료_${year}${month}${day}_${hour}${minute}${second}.xlsx`;
+  return `${year}${month}${day}_${hour}${minute}${second}`;
+}
+
+export function approvalExportFilename(date: Date): string {
+  return `품의톡_품의자료_${seoulStamp(date)}.xlsx`;
+}
+
+/** 에듀파인 품목내역 양식 파일 이름. */
+export function edufineItemsFilename(date: Date): string {
+  return `품의톡_에듀파인품목내역_${seoulStamp(date)}.xlsx`;
 }

@@ -159,6 +159,9 @@ test('품의 관리는 품목 표를 원문 비교보다 앞에 두고, 정상�
     assert.doesNotMatch(normalHtml, /<details class="am-compare" open=""/);
     assert.match(normalHtml, /내보내기 선택은 이번 내보내기 작업용/);
     assert.match(normalHtml, /처리 완료는 이 브라우저에 저장됩니다/);
+    // 에듀파인 입력용 버튼은 기본 내보내기 버튼 뒤에 있고, 선택 전에는 비활성 상태다.
+    assert.ok(normalHtml.indexOf('표(TSV) 복사') < normalHtml.indexOf('에듀파인 품목내역 Excel 저장'));
+    assert.match(normalHtml, /aria-disabled="true"[^>]*>기안문 본문 복사</);
     assert.ok(normalHtml.includes(built.text.split('\n')[0]), '원문 텍스트가 보존되어야 한다');
 
     // 2. 검토 필요 요청(제목 누락): 원문 비교가 기본 펼침, 검토 내용 확인 유지

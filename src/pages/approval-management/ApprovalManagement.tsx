@@ -7,6 +7,7 @@ import { approvalItemProgressKey, createApprovalProgressStore, markApprovalItem 
 import { requestDepartmentLabel } from '../../domain/purchase/request-department.ts';
 import { CartComparison } from './cart-comparison/CartComparison.tsx';
 import { ApprovalExportActions } from './ApprovalExportActions.tsx';
+import { EdufineActions } from './EdufineActions.tsx';
 import { createPastedMessageEntry, parseApprovalWorkspace, serializeApprovalWorkspace, workspaceFilename } from './workspace-file.ts';
 import type { ApprovalWorkspaceEntry } from './workspace-file.ts';
 import { formatReceivedTime } from './received-time.ts';
@@ -440,6 +441,7 @@ export function ApprovalManagement({ messages, demoMessages }: ApprovalManagemen
       <ExportIssues label="내보내기 참고 사항" issues={review.warnings} sources={issueSources} onOpen={openRequest} />
       {review.canExport && <p role="status">내보내기 전 검토를 통과했습니다.</p>}
       <ApprovalExportActions review={review} versions={versions} />
+      <EdufineActions review={review} versions={versions} />
     </section>
   </main>;
 }
