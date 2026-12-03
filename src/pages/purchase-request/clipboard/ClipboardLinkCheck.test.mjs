@@ -76,7 +76,7 @@ test('클립보드 진단 결과는 빈 복사·지원 외 링크·재확인 횟
     }));
     assert.doesNotMatch(idleHtml, /<textarea/);
     assert.match(idleHtml, /위의 장바구니 붙여넣기 칸에/);
-    assert.match(idleHtml, /품목에 링크를 자동으로 연결하지 않습니다/);
+    assert.match(idleHtml, /상품명이 같은 품목에만 연결되어 품의 메시지에 담기며, 원문 서식은 저장·전송하지 않습니다/);
     assert.doesNotMatch(idleHtml, /확인 결과 지우기/);
 
     const activeHtml = renderToStaticMarkup(React.createElement(mod.ClipboardLinkCheck, {

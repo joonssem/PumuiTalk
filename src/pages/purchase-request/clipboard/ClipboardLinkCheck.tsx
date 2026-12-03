@@ -27,7 +27,7 @@ export function ClipboardInspectionResult({ result, count }: { result: Clipboard
   </>;
 }
 
-/** 장바구니 붙여넣기 칸의 마지막 붙여넣기 진단 결과만 표시한다. 별도 입력칸이나 자동 링크 배정은 두지 않는다. */
+/** 장바구니 붙여넣기 칸의 마지막 붙여넣기 진단 결과만 표시한다. 별도 입력칸은 두지 않으며, 품목 링크 연결은 분석 단계(item-links)에서 한다. */
 export function ClipboardLinkCheck({ result, count, onClear }: {
   result: ClipboardInspection | null;
   count: number;
@@ -35,7 +35,7 @@ export function ClipboardLinkCheck({ result, count, onClear }: {
 }) {
   return <details className="clipboard-check">
     <summary>상품 링크 복사 확인{result ? ` · 마지막 붙여넣기 확인 ${count}회` : ''}</summary>
-    <p>위의 장바구니 붙여넣기 칸에 평소처럼 붙여넣기(Ctrl+V)하면 서식 링크 개수를 함께 확인합니다. 마지막 붙여넣기 기준의 개수만 표시하며, 원문과 링크는 저장·전송하지 않고 품목에 링크를 자동으로 연결하지 않습니다.</p>
+    <p>위의 장바구니 붙여넣기 칸에 평소처럼 붙여넣기(Ctrl+V)하면 서식 링크 개수를 함께 확인합니다. 마지막 붙여넣기 기준의 개수만 표시합니다. 상품 링크는 '내용 분석하기' 때 상품명이 같은 품목에만 연결되어 품의 메시지에 담기며, 원문 서식은 저장·전송하지 않습니다.</p>
     <div role="status" aria-live="polite">
       {result
         ? <ClipboardInspectionResult result={result} count={count} />

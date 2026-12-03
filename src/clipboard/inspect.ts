@@ -8,7 +8,7 @@ export type ClipboardInspection = {
 } | { status: 'too-large' | 'unavailable' };
 
 const MAX_LENGTH = 2_000_000;
-const decodeAttribute = (value: string) => value.replace(/&(?:amp|quot|apos|lt|gt|#\d+|#x[\da-f]+);/gi, entity => {
+export const decodeAttribute = (value: string) => value.replace(/&(?:amp|quot|apos|lt|gt|#\d+|#x[\da-f]+);/gi, entity => {
   const named: Record<string, string> = { '&amp;': '&', '&quot;': '"', '&apos;': "'", '&lt;': '<', '&gt;': '>' };
   if (entity[1] !== '#') return named[entity.toLowerCase()] ?? entity;
   const hex = entity[2].toLowerCase() === 'x';
@@ -18,6 +18,11 @@ const decodeAttribute = (value: string) => value.replace(/&(?:amp|quot|apos|lt|g
 
 /** 진단용 제한적 문자 분석. DOM·리소스 로딩 없이 시작 앵커의 href만 읽는다. */
 export function* anchorHrefs(html: string): Generator<string> {
+  for (const anchor of anchorTags(html)) yield anchor.href;
+}
+
+/** 시작 앵커의 href와 앵커 내용이 시작하는 위치. href가 없는 앵커는 건너뛴다. */
+export function* anchorTags(html: string): Generator<{ href: string; contentStart: number }> {
   const lower = html.toLowerCase();
   let cursor = 0;
   while (cursor < html.length) {
@@ -54,13 +59,13 @@ export function* anchorHrefs(html: string): Generator<string> {
     const attribute = /([^\s"'<>\/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
     for (const match of attributes.matchAll(attribute)) {
       if (match[1].toLowerCase() !== 'href') continue;
-      yield decodeAttribute(match[2] ?? match[3] ?? match[4] ?? '');
+      yield { href: decodeAttribute(match[2] ?? match[3] ?? match[4] ?? ''), contentStart: cursor };
       break; // 브라우저처럼 중복 href의 첫 값만 사용한다.
     }
   }
 }
 
-function shopOf(host: string): Shop | null {
+export function shopOf(host: string): Shop | null {
   if (/(^|\.)gmarket\.(co\.kr|com)$/.test(host)) return 'gmarket';
   if (/(^|\.)11st\.co\.kr$/.test(host)) return 'elevenst';
   if (/(^|\.)yes24\.com$/.test(host)) return 'yes24';
