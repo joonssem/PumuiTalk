@@ -15,3 +15,6 @@ local-data/
 /tests/fixtures/private/
 /image.webp
 /지출품의서*.pdf
+
+# 외부 참고 자료(라이선스 미표시 원본·실행 파일·역컴파일 결과). 저장소에 넣지 않는다.
+refer/
