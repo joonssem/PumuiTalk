@@ -9,6 +9,7 @@ import { CartComparison } from './cart-comparison/CartComparison.tsx';
 import { ApprovalExportActions } from './ApprovalExportActions.tsx';
 import { createPastedMessageEntry, parseApprovalWorkspace, serializeApprovalWorkspace, workspaceFilename } from './workspace-file.ts';
 import type { ApprovalWorkspaceEntry } from './workspace-file.ts';
+import { formatReceivedTime } from './received-time.ts';
 import './approval-management.css';
 
 export type ApprovalManagementProps = {
@@ -33,8 +34,7 @@ function requestTitle(request: Request) {
 }
 
 function receivedTime(request: Request) {
-  const value = request.receivedAt?.trim();
-  return value && !Number.isNaN(Date.parse(value)) ? value : '미확인';
+  return formatReceivedTime(request.receivedAt);
 }
 
 export type ProductLinkState =
