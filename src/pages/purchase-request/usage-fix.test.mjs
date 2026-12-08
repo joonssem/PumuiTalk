@@ -30,14 +30,14 @@ test('2-1 수정 화면', async () => {
 
     // 3. 구매 목적
     const send = html(SendCheck, { counts: counts(), purposeMissing: true });
-    assert.match(send, /<a [^>]*href="#request-info"[^>]*>구매 목적 비어 있음<\/a>/);
+    assert.match(send, /<a [^>]*href="#request-info"[^>]*>‘어디에 쓰나요[?]’ 비어 있음<\/a>/);
     assert.match(send, /data-state="todo"/);
     assert.match(send, /▲ 보내기 전 확인/);
     assert.doesNotMatch(send, /모두 끝났/);
     assert.match(send, /물품 구입/);
     assert.match(html(SendCheck, { counts: counts() }), /모두 끝났어요/);
     const progress = html(InputProgress, { counts: counts(), purposeMissing: true });
-    assert.match(progress, /구매 목적 비어 있음/);
+    assert.match(progress, /‘어디에 쓰나요[?]’ 비어 있음/);
     assert.doesNotMatch(progress, /모두 끝났/);
 
     // 7. 다음 확인할 곳

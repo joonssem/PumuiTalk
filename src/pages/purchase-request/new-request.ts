@@ -20,7 +20,7 @@ function pendingDetail(pending?: PendingWork): string {
 /** 분석 교체 시 담기 전 분석 결과가 사라질 때만 확인 문구를 반환한다. */
 export function replaceAnalysisConfirmMessage(draftCount: number): string | null {
   if (draftCount <= 0) return null;
-  return `담기 전 분석 결과 ${draftCount}개(수정·예산 지정 내용 포함)가 새 분석 결과로 바뀝니다. 계속할까요?`;
+  return `고르던 물품 ${draftCount}개(수정한 내용 포함)가 새 장바구니 내용으로 바뀝니다. 계속할까요?`;
 }
 
 /** 입력란 비우기 시 붙여넣은 원문이 사라질 때만 확인 문구를 반환한다. */

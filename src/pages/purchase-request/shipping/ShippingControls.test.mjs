@@ -101,7 +101,7 @@ test('확인·맡김·변경 후 상태를 안내 문구로 구분한다', async
 
     const changed = html([{ ...one, quantity: 2 }], [group], confirmations);
     assert.match(changed, /예산이나 담은 품목이 바뀌었어요\. 배송비를 다시 확인해 주세요\./);
-    assert.match(changed, /예산을 먼저 정한 뒤 배송비를 확인해 주세요\./);
+    assert.match(changed, /직접 배송비를 적고 싶을 때만 확인하세요\./);
 
     const deferred = html([one], [group], [], deferShipping([group], [one], [], [], 'ship').deferrals);
     assert.match(deferred, /담당자 확인 요청 · 메시지에 &#x27;확인 전&#x27;으로 표시돼요\./);

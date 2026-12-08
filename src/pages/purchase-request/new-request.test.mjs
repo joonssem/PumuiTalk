@@ -98,7 +98,7 @@ test('새 요청·분석 교체·입력 비우기는 담기 전 작업이 손실
 
   // 분석 교체 확인: 담기 전 결과가 있을 때만 확인 문구 반환
   assert.equal(replaceAnalysisConfirmMessage(0), null);
-  assert.match(replaceAnalysisConfirmMessage(3), /담기 전 분석 결과 3개/);
+  assert.match(replaceAnalysisConfirmMessage(3), /고르던 물품 3개/);
 
   // 입력 비우기 확인: 원문이 있을 때만 확인 문구 반환
   assert.equal(clearInputConfirmMessage('', 0, false), null);

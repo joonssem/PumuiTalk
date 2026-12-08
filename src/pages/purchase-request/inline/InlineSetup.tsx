@@ -109,7 +109,7 @@ export function ItemShipping({ item, cards }: { item: PurchaseItem; cards: reado
   </div></div>;
 }
 
-const purposeLink = <a href="#request-info" onClick={event => { event.preventDefault(); jumpTo(['#purpose-input', '#request-info h2']); }}>구매 목적 비어 있음</a>;
+const purposeLink = <a href="#request-info" onClick={event => { event.preventDefault(); jumpTo(['#purpose-input', '#request-info h2']); }}>‘어디에 쓰나요?’ 비어 있음</a>;
 
 /** 목록 위에서 남은 입력과 확인을 나눠 알려 준다. 이동은 아래의 NextCheckBar가 맡는다. */
 export function InputProgress({ counts, purposeMissing = false }: { counts: PendingCounts; purposeMissing?: boolean }) {
@@ -162,7 +162,7 @@ export function SendCheck({ counts, purposeMissing = false }: { counts: PendingC
     <h3 id={headingId}>{done ? '✓' : '▲'} 보내기 전 확인</h3>
     {done && <p>입력과 확인이 모두 끝났어요.</p>}
     {clear && purposeMissing && <p>예산·금액·배송비 확인은 끝났어요.</p>}
-    {purposeMissing && <p>구매 목적을 비워 두면 메시지 제목이 '(품의) 물품 구입'이 돼요. 그대로도 복사할 수 있어요.</p>}
+    {purposeMissing && <p>‘어디에 쓰나요?’를 비워 두면 메시지 제목이 '(품의) 물품 구입'이 돼요. 그대로도 복사할 수 있어요.</p>}
     {counts.unchecked > 0 && <p>확인 전 {counts.unchecked}건이 있어요. 그대로 보내도 담당자가 알 수 있어요.</p>}
     {counts.input > 0 && <p>입력 필요 {counts.input}건이 있어요. 그대로 보내면 예산이 '미지정'으로 표시돼요.</p>}
     {(purposeMissing || counts.input + counts.unchecked + counts.deferred > 0) && <ul>

@@ -36,7 +36,7 @@ export function appendPendingSaveHint(baseNotice: string, pending: PendingImport
     return `${baseNotice} 담기 전 분석 결과 ${pending.draftCount}개는 초안에 저장되지 않습니다. 함께 저장하려면 먼저 목록에 담아 주세요.`;
   }
   if (pending.raw.trim() !== '') {
-    return `${baseNotice} 붙여넣은 원문은 초안에 저장되지 않습니다. 함께 저장하려면 분석 후 목록에 담아 주세요.`;
+    return `${baseNotice} 붙여넣은 원문은 초안에 저장되지 않습니다. 함께 저장하려면 ‘① 담기’에서 먼저 목록에 담아 주세요.`;
   }
   return baseNotice;
 }

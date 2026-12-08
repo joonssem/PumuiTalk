@@ -50,7 +50,7 @@ test('구매 화면은 쇼핑몰 바로가기와 빼 둔 상품·빈 구매 목�
     assert.match(html, /<option value="coupang" disabled="">쿠팡 \(분석 준비 중\)<\/option>/);
     assert.doesNotMatch(shortcuts, /분석 미지원/);
     const send = html.match(/<section class="send-check"[\s\S]*?<\/section>/)[0];
-    assert.match(send, /구매 목적 비어 있음/);
+    assert.match(send, /‘어디에 쓰나요[?]’ 비어 있음/);
     assert.doesNotMatch(send, /모두 끝났/);
     assert.match(html, /<span class="title-count">1<\/span>/);
     assert.match(html, /빼 둔 상품 1개/);

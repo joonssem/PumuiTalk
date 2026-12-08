@@ -76,5 +76,5 @@ test('초안 저장 안내에 담기 전 작업 미저장 안내를 덧붙인다
   assert.match(withDrafts, /먼저 목록에 담아 주세요/);
   const withRawOnly = appendPendingSaveHint(base, { raw: '합성 원문', draftCount: 0 });
   assert.match(withRawOnly, /붙여넣은 원문은 초안에 저장되지 않습니다/);
-  assert.match(withRawOnly, /분석 후 목록에 담아 주세요/);
+  assert.match(withRawOnly, /‘① 담기’에서 먼저 목록에 담아 주세요/);
 });

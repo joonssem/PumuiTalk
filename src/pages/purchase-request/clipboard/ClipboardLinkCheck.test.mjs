@@ -65,7 +65,7 @@ test('클립보드 진단 결과는 빈 복사·지원 외 링크·재확인 횟
     assert.match(noProductHtml, /마지막 붙여넣기 기준/);
     assert.match(noProductHtml, /G마켓: 링크 3개 · 상품 후보 0개/);
     assert.match(noProductHtml, /쇼핑몰 링크는 복사되었지만 현재 진단 기준과 일치하는 상품 주소 형식은 찾지 못했습니다/);
-    assert.match(noProductHtml, /구매 목록 붙여넣기·분석은 이 결과와 관계없이 평소처럼 사용할 수 있습니다/);
+    assert.match(noProductHtml, /장바구니 붙여넣기와 담기는 이 결과와 관계없이 평소처럼 사용할 수 있습니다/);
     assert.match(noProductHtml, /G마켓·11번가·YES24도 주소 형식이 다르면 0개로 표시될 수 있고/);
     assert.doesNotMatch(noProductHtml, /이번 복사에는 서식이 없습니다/);
     assert.doesNotMatch(noProductHtml, /지원·준비 대상 쇼핑몰 주소와 일치하는 링크가 없습니다/);
