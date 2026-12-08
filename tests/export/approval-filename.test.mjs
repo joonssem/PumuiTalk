@@ -9,5 +9,5 @@ test('품의 자료 파일명은 한국 시간과 초를 사용한다', () => {
 
 test('에듀파인 품목내역 파일명도 한국 시간과 초를 사용한다', async () => {
   const { edufineItemsFilename } = await import('../../src/export/approval-filename.ts');
-  assert.equal(edufineItemsFilename(new Date('2026-11-24T04:50:12Z')), '품의톡_에듀파인품목내역_20261124_135012.xlsx');
+  assert.equal(edufineItemsFilename(new Date('2026-11-24T04:50:12Z')), '품의톡_에듀파인품목내역_20261124_135012.xls');
 });

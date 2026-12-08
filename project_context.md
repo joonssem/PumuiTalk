@@ -3,8 +3,9 @@
 ## 에듀파인 품목내역 Excel 열 변경 (2026-12-08)
 
 - 담당자 안내(사용자 전달)로 열을 9개에서 `내용, 규격, 단위, 수량, 예상단가` 5개로 바꿨다. 사용자가 준 업로드 양식 `품목내역(통합).xls`에 맞춰 시트 이름을 `품목내역`, 머리글을 1행, 품목을 2행부터로 고쳤다. 배송비 행, 1식 처리, 기안문 본문은 그대로다.
-- 변경: `src/export/edufine-items.ts`·`edufine-xlsx.ts`, `tests/export/edufine-items.test.mjs`, `DECISIONS.md`, `ROADMAP.md`. 검증: `npm test`·빌드 통과.
-- 미해결: 양식은 `.xls`인데 저장 파일은 아직 `.xlsx`다. ExcelJS는 `.xls`를 쓰지 못하며 `.xls` 쓰기 라이브러리(SheetJS `xlsx`) 추가는 설치 권한이 차단돼 사용자 확인을 기다린다. 실제 에듀파인 업로드도 미확인이다.
+- `.xls` 저장(사용자 지시): 외부 라이브러리 추가 없이 `src/export/xls-writer.ts`에 쓰기 전용 BIFF8 작성기를 만들고 `edufine-xlsx.ts`를 `edufine-xls.ts`로 바꿨다. 머리글 서식도 양식과 같다. 열 너비만 읽기 쉽게 넓혔다.
+- 변경: 위 파일과 `edufine-items.ts`, `approval-filename.ts`, `EdufineActions.tsx`, `tests/export/`(`edufine-items.test.mjs`, `read-xls.mjs`, `approval-filename.test.mjs`), `DECISIONS.md`, `ROADMAP.md`. 검증: 테스트 501개·빌드, PC의 Excel에서 양식과 합성 파일(3줄·503줄)을 열어 형식·시트·머리글 서식·값 비교.
+- 미확인: 실제 에듀파인 업로드(빈 규격 칸과 배송비 행 포함). 다음: 담당자가 저장한 파일을 에듀파인에 올려 본다.
 
 ## 담당자 시연 피드백과 내보내기 정리 (2026-12-08)
 

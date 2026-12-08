@@ -39,11 +39,11 @@ export function EdufineActions({ review, versions }: {
     busy.current = true;
     setBuilding(true);
     try {
-      const { buildEdufineXlsx } = await import('../../export/edufine-xlsx.ts');
-      const bytes = await buildEdufineXlsx(prepared.rows);
+      const { buildEdufineXls } = await import('../../export/edufine-xls.ts');
+      const bytes = buildEdufineXls(prepared.rows);
       const buffer = new ArrayBuffer(bytes.byteLength);
       new Uint8Array(buffer).set(bytes);
-      const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.ms-excel' }));
       const link = document.createElement('a');
       try {
         link.href = url;

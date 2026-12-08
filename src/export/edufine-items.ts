@@ -1,6 +1,6 @@
 // 내보내기 전 검토 결과에서 K-에듀파인 품목내역 양식(업로드 양식 5열)의 품목 행을 만든다.
 // 담당자가 에듀파인에 그대로 옮기는 자료이므로 확인된 금액과 확정 배송비만 쓰고, 하나라도 확인 전이면 만들지 않는다.
-// 엑셀 직렬화는 edufine-xlsx.ts, 기안문 본문은 draft-text.ts가 맡는다.
+// 엑셀 직렬화는 edufine-xls.ts, 기안문 본문은 draft-text.ts가 맡는다.
 import { shopNames } from '../domain/shop.ts';
 import type { ExportReview, ReviewableVersion } from '../domain/approval/review.ts';
 import { cleanSpec } from './item-table.ts';

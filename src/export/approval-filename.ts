@@ -22,5 +22,5 @@ export function approvalExportFilename(date: Date): string {
 
 /** 에듀파인 품목내역 양식 파일 이름. */
 export function edufineItemsFilename(date: Date): string {
-  return `품의톡_에듀파인품목내역_${seoulStamp(date)}.xlsx`;
+  return `품의톡_에듀파인품목내역_${seoulStamp(date)}.xls`;
 }

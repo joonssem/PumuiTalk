@@ -1,11 +1,11 @@
 // 모든 입력은 합성 데이터이다. 에듀파인 품목내역(업로드 양식 5열) 행과 기안문 본문을 검증한다.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import ExcelJS from 'exceljs';
 import { evaluateExportSelection } from '../../src/domain/approval/review.ts';
 import { buildPurchaseMessage } from '../../src/messenger/index.ts';
 import { EDUFINE_ITEM_HEADER, buildEdufineItems } from '../../src/export/edufine-items.ts';
-import { buildEdufineXlsx } from '../../src/export/edufine-xlsx.ts';
+import { buildEdufineXls } from '../../src/export/edufine-xls.ts';
+import { readXls } from './read-xls.mjs';
 import { buildDraftText, koreanAmount, formalAmount, withObjectParticle } from '../../src/export/draft-text.ts';
 
 function item(id, overrides = {}) {
@@ -92,21 +92,26 @@ test('여러 요청을 고르면 순번이 이어지고 요청마다 배송비 �
   assert.deepEqual(result.purposes, ['합성 수업 준비물 구입', '합성 행사 물품 구입']);
 });
 
-test('엑셀 파일은 업로드 양식처럼 품목내역 시트·1행 머리글·2행부터 품목이며 금액은 숫자다', async () => {
+test('엑셀 파일은 업로드 양식처럼 .xls·품목내역 시트·1행 머리글·2행부터 품목이며 금액은 숫자다', () => {
   const v1 = version('v1', 'REQ-1', [item('a', { productName: '=합성 수식 모양' })]);
   const result = prepare([v1], [{ versionId: 'v1', itemNumbers: [1] }]);
   assert.equal(result.ok, true);
-  const bytes = await buildEdufineXlsx(result.rows);
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(bytes);
-  assert.deepEqual(workbook.worksheets.map((s) => s.name), ['품목내역']);
-  const sheet = workbook.getWorksheet('품목내역');
-  assert.deepEqual(sheet.getRow(1).values.slice(1), [...EDUFINE_ITEM_HEADER]);
-  assert.equal(sheet.columnCount, 5);
-  assert.deepEqual([1, 2, 3, 4, 5].map((c) => sheet.getRow(2).getCell(c).value), ['=합성 수식 모양', null, '개', 2, 500]);
-  assert.deepEqual(sheet.getRow(3).values.slice(1), ['배송비', '합성상사', '식', 1, 3000]);
-  assert.equal(sheet.getColumn(5).numFmt, '#,##0');
-  await assert.rejects(buildEdufineXlsx([{ ...result.rows[0], amount: 999 }]), /금액과 다릅니다/);
+  const bytes = buildEdufineXls(result.rows);
+  assert.equal(Buffer.from(bytes.slice(0, 8)).toString('hex'), 'd0cf11e0a1b11ae1');
+  const { sheetName, rows, recordIds } = readXls(bytes);
+  assert.equal(sheetName, '품목내역');
+  assert.deepEqual(rows, [
+    [...EDUFINE_ITEM_HEADER],
+    ['=합성 수식 모양', null, '개', 2, 500],
+    ['배송비', '합성상사', '식', 1, 3000],
+  ]);
+  assert.equal(recordIds.includes(0x06), false, '수식 셀이 없어야 한다');
+  assert.throws(() => buildEdufineXls([{ ...result.rows[0], amount: 999 }]), /금액과 다릅니다/);
+});
+
+test('품목이 많고 이름이 길어도 .xls에 모두 들어간다', () => {
+  const rows = Array.from({ length: 500 }, (_, i) => ({ kind: 'item', no: i + 1, content: `합성 ${i} ${'긴이름'.repeat(i % 90)} 😀`, spec: i % 3 ? `규격 ${i}` : null, quantity: 2, unit: '개', unitPrice: i, amount: i * 2 }));
+  assert.deepEqual(readXls(buildEdufineXls(rows)).rows.slice(1), rows.map((r) => [r.content, r.spec, r.unit, r.quantity, r.unitPrice]));
 });
 
 test('금액을 숫자와 한글로 함께 쓴다', () => {
