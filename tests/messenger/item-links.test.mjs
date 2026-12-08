@@ -78,3 +78,11 @@ test('지나치게 큰 서식이나 긴 주소는 연결하지 않는다', () =>
   assert.equal(attachProductLinks([item('a', 'emart', '합성 물티슈')], long).items[0].productUrl, null);
   assert.equal(attachProductLinks([item('a', 'yes24', '합성 도서')], 'x'.repeat(2_000_001)).items[0].productUrl, null);
 });
+
+test('물품이 많아 서식이 200만 자를 넘어도 상품 링크를 연결한다', () => {
+  const pad = `style="${'x'.repeat(10_000)}"`;
+  const items = Array.from({ length: 250 }, (_, index) => ({ id: `p${index}`, shop: 'gmarket', productName: `합성 학급 물품 ${1000 + index}`, productId: null, productUrl: null }));
+  const html = items.map((entry, index) => `<div ${pad}><a href="https://item.gmarket.co.kr/Item?goodscode=${100000000 + index}">${entry.productName}</a></div>`).join('');
+  assert.ok(html.length > 2_000_000);
+  assert.deepEqual(attachProductLinks(items, html).summary, { linked: 250, total: 250 });
+});

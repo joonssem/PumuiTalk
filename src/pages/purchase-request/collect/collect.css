@@ -1,0 +1,60 @@
+/* 두 단계(담기·보내기) 화면 */
+.shell [hidden]{display:none!important}
+.stage{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;max-width:960px;margin:0 auto}
+.shell .page-intro{max-width:960px;margin:0 auto 22px}
+.stage-tabs{display:flex;gap:8px;max-width:960px;margin:0 auto 20px;padding:0;list-style:none}
+.stage-tabs li{flex:1;display:flex}
+.stage-tabs button{flex:1;min-height:52px;border:2px solid #cbd6e5;border-radius:12px;background:#fff;color:#45556a;font-size:1.05rem;font-weight:800}
+.stage-tabs button[aria-current="step"]{border-color:#2a47b8;background:#edf1ff;color:#2a47b8}
+.stage-tabs button:disabled{cursor:default;color:#5f6d7e;background:#f5f7fa}
+.how-to{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0 0;padding:0;list-style:none;counter-reset:how}
+.how-to li{counter-increment:how;padding:14px;border-radius:12px;background:#f2f5ff;color:#1d2a38;font-size:1rem;line-height:1.7}
+.how-to li::before{content:counter(how);display:grid;place-items:center;width:28px;height:28px;margin-bottom:6px;border-radius:50%;background:#2a47b8;color:#fff;font-weight:800}
+.how-to kbd{padding:2px 8px;border:1px solid #78879c;border-bottom-width:3px;border-radius:6px;background:#fff;font:inherit;font-weight:800;white-space:nowrap}
+.panel p.how-note{margin-top:12px;color:#27364a}
+.import-panel textarea#cart-input{min-height:120px;border:3px dashed #385dd6;font-size:1.05rem}
+.import-panel textarea#cart-input::placeholder{color:#526274}
+.paste-status:empty{display:none}
+.panel .paste-status p{margin-top:14px;padding:12px 14px;border:2px solid #1e6a43;border-radius:10px;background:#eef8f2;color:#14472c;font-size:1rem;font-weight:800}
+.batch-list{display:grid;gap:8px;margin:12px 0 0;padding:0;list-style:none}
+.batch-list li{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:10px 14px;border:1px solid #8cc7a6;border-left-width:6px;border-radius:10px}
+.batch-list li>span:first-child{flex:1 1 220px;min-width:0}
+.batch-list small{display:block;color:#4a5868}
+.batch-list .text-button,.send-row .text-button{min-height:44px;padding:0 12px;border:1px solid #78879c;border-radius:9px;background:#fff;color:#3657b8;font-weight:700}
+.stage-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.stage-actions button{flex:1 1 220px;min-height:54px;font-size:1.05rem}
+.stage-actions button:disabled{opacity:.55;cursor:default}
+.pick-bar{position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:10px;margin:14px -26px -26px;padding:14px 26px;border-top:1px solid #cbd6e5;border-radius:0 0 16px 16px;background:#fff}
+.pick-bar .primary{flex:1 1 220px;min-height:52px;font-size:1.05rem}
+.pick-bar .primary:disabled{opacity:.55;cursor:default}
+.send-list{margin:14px 0 0;padding:0;border:1px solid #78879c;border-radius:10px;list-style:none}
+.send-list>li+li{border-top:1px solid #d5dce7}
+.send-list>li[data-selected="false"] .send-name,.send-list>li[data-selected="false"] .send-amount{color:#5f6d7e;text-decoration:line-through}
+.send-row{display:grid;grid-template-columns:44px minmax(0,1fr) auto minmax(6em,auto) auto;gap:4px 12px;align-items:center;padding:6px 12px 6px 6px}
+.send-pick{display:grid;place-items:center;min-height:48px;cursor:pointer}
+.send-pick input{width:20px;height:20px;margin:0;accent-color:#385dd6}
+.send-name{display:flex;flex-wrap:wrap;gap:0 8px;min-width:0;overflow-wrap:anywhere}
+.send-name small{flex-basis:100%;color:#4a5868}
+.send-name small.send-missing{color:#7a4a00;font-weight:800}
+.send-amount{text-align:right;font-variant-numeric:tabular-nums}
+.send-edit{display:grid;grid-template-columns:2fr 1.4fr .7fr 1fr;gap:10px;padding:4px 12px 14px 56px}
+.send-edit .field{min-width:0}
+.panel p.send-total{margin:12px 0 0;color:#1d2a38;font-size:1.1rem;text-align:right}
+.send-fields{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.2fr) minmax(0,1.2fr);gap:14px;margin-top:20px;align-items:start}
+.send-fields input,.send-fields select{width:100%}
+.final-message>.primary{width:100%;min-height:58px;margin-top:20px;font-size:1.15rem}
+.final-message>.primary:disabled{opacity:.55;cursor:default}
+.final-message details{margin-top:16px}
+.final-message details>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700}
+.stage-advanced-body{display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
+@media(max-width:760px){
+  .how-to,.send-fields{grid-template-columns:minmax(0,1fr)}
+  .send-row{grid-template-columns:44px minmax(0,1fr) auto}
+  .send-name{grid-column:2/4}
+  .send-quantity{grid-column:2}
+  .send-row .text-button{grid-column:2/4;justify-self:end}
+  .send-edit{grid-template-columns:1fr 1fr;padding-left:12px}
+}
+@media(max-width:600px){.pick-bar{margin:14px -20px -20px;padding:12px 20px}}
+.final-message details>summary::before,.stage-advanced>summary::before{content:"▸";margin-right:8px}
+.final-message details[open]>summary::before,.stage-advanced[open]>summary::before{content:"▾"}

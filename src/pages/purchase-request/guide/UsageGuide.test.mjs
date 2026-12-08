@@ -33,19 +33,19 @@ test('저장소에 접근할 수 없어도 펼쳐서 동작한다', () => {
   assert.doesNotThrow(() => markGuideSeen(denied));
 });
 
-test('안내는 네 단계를 예산 입력 뒤 확인 순서로 보인다', async () => {
+test('안내는 복사·붙여넣기·반복·보내기 네 줄로 보인다', async () => {
   const server = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, ws: false }, appType: 'custom' });
   try {
     const { UsageGuide } = await server.ssrLoadModule('/src/pages/purchase-request/guide/UsageGuide.tsx');
     const html = renderToStaticMarkup(React.createElement(UsageGuide));
     assert.match(html, /<details[^>]* open=""/);
     assert.match(html, /<summary[^>]*>사용법 안내<\/summary>/);
-    assert.match(html, /금액과 배송비는 담는 분이 확인해 주세요\. 장바구니에서 읽은 값을 함께 보여 드려요\./);
+    assert.match(html, /금액과 배송비는 품의 담당자가 확인해요/);
     assert.deepEqual([...html.matchAll(/<li>(.*?)<\/li>/g)].map(match => match[1]), [
-      '쇼핑몰 장바구니에서 내 상품만 선택해 배송비를 확인한 뒤 복사하세요. 체크한 업체의 금액은 소계와 맞으면 확인 상태가 되고, 체크하지 않은 상품은 담은 뒤 하나씩 금액을 확인해야 해요. 필요한 상품을 체크하고 복사하면 확인이 줄어요.',
-      '붙여넣고 내 품목만 담으세요. 분석 결과는 검색해서 고르고, 고칠 줄만 펼치세요. 담으면 입력란이 비워지니 다음 장바구니를 이어서 붙여넣으세요. 뺀 상품은 구매 목록의 ‘빼 둔 상품’에 남아요.',
-      '예산을 입력한 뒤 금액과 배송비를 확인하세요. 상품 내용은 카드의 ‘상품 수정’에서 고쳐요.',
-      '구매 목적을 쓰고 메시지를 복사해 쿨메신저로 품의 담당자에게 직접 보내세요.',
+      '쇼핑몰 장바구니에서 살 것만 체크하고 Ctrl+A, Ctrl+C로 복사하세요.',
+      '품의톡에 Ctrl+V로 붙여넣으면 담겨요. 물품이 많으면 살 것만 골라 담으세요.',
+      '다른 쇼핑몰도 같은 방법으로 이어서 붙여넣으세요.',
+      '‘다 담았어요’를 누르고 메시지를 복사해 쿨메신저로 품의 담당자에게 보내세요.',
     ]);
     assert.match(html, /목록은 자동으로 저장하지 않아요\. 이어서 하려면 ‘초안 저장’을 눌러 주세요\./);
   } finally { await server.close(); }

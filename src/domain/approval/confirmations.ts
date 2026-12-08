@@ -76,7 +76,8 @@ export function applyConfirmations(message: PurchaseMessageV1, versionId: string
       for (const number of target.itemNumbers) shippingOf.set(number, { kind: 'item', fee: { value: 0, status: 'confirmed' } });
       continue;
     }
-    const label = `담당${target.itemNumbers[0]}`;
+    // 내보내기 경고에 그대로 나오므로 화면의 업체·품목 번호와 같은 이름을 쓴다.
+    const label = `${target.seller ?? '업체 미확인'}(${target.itemNumbers.join(', ')}번)`;
     const budget = message.budgets.find((entry) => entry.items.some((item) => item.number === target.itemNumbers[0]));
     groups.push({
       label, seller: target.seller, fee: { value: fee, status: 'confirmed' },

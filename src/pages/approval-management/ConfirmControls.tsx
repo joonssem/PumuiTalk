@@ -12,6 +12,13 @@ export function readInteger(text: string, min: number): number | null {
   return Number.isSafeInteger(value) && value >= min ? value : null;
 }
 
+/** 한글 조합 중이 아닐 때 Enter로 저장한다. */
+const onEnter = (save: () => void) => (event: React.KeyboardEvent) => {
+  if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+  event.preventDefault();
+  save();
+};
+
 /** 저장하면 누른 버튼이 사라지므로 바뀐 자리의 첫 버튼이나 입력 칸으로 초점을 옮긴다. */
 function useSwapFocus(state: string) {
   const box = useRef<HTMLDivElement>(null);
@@ -37,6 +44,8 @@ export function ItemConfirm({ item, edited, onConfirm, onReset }: {
   const [quantity, setQuantity] = useState(item.quantity?.toString() ?? '');
   const [amount, setAmount] = useState(item.amount.value?.toString() ?? '');
   const [error, setError] = useState('');
+  // 받은 값으로 되돌리면 입력하던 값도 버린다.
+  useEffect(() => { if (!edited) { setQuantity(item.quantity?.toString() ?? ''); setAmount(item.amount.value?.toString() ?? ''); } }, [edited]);
   const { box, mark } = useSwapFocus(`${open}-${pending}-${edited}`);
   const name = `${item.number}번 ${item.productName}`;
   function save() {
@@ -50,8 +59,8 @@ export function ItemConfirm({ item, edited, onConfirm, onReset }: {
   }
   return <div className="am-confirm" ref={box}>
     {open ? <>
-      <label>수량<input type="text" inputMode="numeric" aria-label={`${name} 수량`} aria-describedby={error ? id : undefined} value={quantity} onChange={event => setQuantity(event.target.value)} /></label>
-      <label>금액 합계<input type="text" inputMode="numeric" aria-label={`${name} 금액 합계`} aria-describedby={error ? id : undefined} value={amount} onChange={event => setAmount(event.target.value)} /></label>
+      <label>수량<input type="text" inputMode="numeric" aria-label={`${name} 수량`} aria-describedby={error ? id : undefined} value={quantity} onKeyDown={onEnter(save)} onChange={event => setQuantity(event.target.value)} /></label>
+      <label>금액 합계<input type="text" inputMode="numeric" aria-label={`${name} 금액 합계`} aria-describedby={error ? id : undefined} value={amount} onKeyDown={onEnter(save)} onChange={event => setAmount(event.target.value)} /></label>
       <button type="button" className="am-btn" aria-label={`${name} 수량과 금액 확인`} onClick={save}>확인</button>
       {editing && <button type="button" className="am-btn am-btn--link" aria-label={`${name} 고치기 취소`} onClick={() => { setError(''); mark(); setEditing(false); }}>취소</button>}
       {error && <span id={id} className="am-sub" role="alert">{error}</span>}
@@ -89,10 +98,11 @@ export function ShippingConfirm({ target, confirmedFee, onConfirm, onReset }: {
         <button type="button" className="am-btn am-btn--link" aria-label={`${name} 배송비 고치기`} onClick={() => { setFee(String(settled)); mark(); setEditing(true); }}>고치기</button>
         {confirmedFee !== null && <button type="button" className="am-btn am-btn--link" aria-label={`${name} 배송비 받은 값으로 되돌리기`} onClick={() => { mark(); setFee(target.received?.toString() ?? ''); onReset(); }}>되돌리기</button>}
       </> : <>
-        <span>▲ 배송비 미확인{target.received !== null && ` · 참고 ${won(target.received)}`}</span>
-        <label>배송비<input type="text" inputMode="numeric" aria-label={`${name} 배송비`} aria-describedby={error ? errorId : undefined} value={fee} onChange={event => setFee(event.target.value)} /></label>
-        <button type="button" className="am-btn" aria-label={`${name} 배송비 ${value ? won(value) + ' ' : ''}확정`} onClick={() => save(value)}>{value ? `${won(value)} 확정` : '확정'}</button>
+        <span>{editing && settled !== null ? `배송비 고치는 중 · 지금 ${won(settled)}` : '▲ 배송비 미확인'}{settled === null && target.received !== null && ` · 참고 ${won(target.received)}`}</span>
+        <label>배송비<input type="text" inputMode="numeric" aria-label={`${name} 배송비`} aria-describedby={error ? errorId : undefined} value={fee} onKeyDown={onEnter(() => save(value))} onChange={event => setFee(event.target.value)} /></label>
+        <button type="button" className="am-btn" aria-label={`${name} 배송비 ${value !== null ? won(value) + ' ' : ''}확정`} onClick={() => save(value)}>{value !== null ? `${won(value)} 확정` : '확정'}</button>
         <button type="button" className="am-btn" aria-label={`${name} 무료배송으로 확정`} onClick={() => save(0)}>무료</button>
+        {editing && settled !== null && <button type="button" className="am-btn am-btn--link" aria-label={`${name} 배송비 고치기 취소`} onClick={() => { setError(''); setFee(String(settled)); mark(); setEditing(false); }}>취소</button>}
         {error && <span id={errorId} className="am-sub" role="alert">{error}</span>}
       </>}
     </div>

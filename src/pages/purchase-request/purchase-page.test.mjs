@@ -23,7 +23,13 @@ test('구매 화면은 쇼핑몰 바로가기와 빼 둔 상품·빈 구매 목�
     const { PurchaseRequest } = await server.ssrLoadModule('/src/pages/purchase-request/PurchaseRequest.tsx');
     const html = renderToStaticMarkup(React.createElement(PurchaseRequest));
     assert.doesNotMatch(html, /품목 직접 등록|직접 추가|장바구니에 없는 물품|직접 입력해/);
-    assert.match(html, /쇼핑몰 장바구니에 상품을 담은 뒤 복사해 붙여넣으세요/);
+    assert.match(html, /살 것만 체크/);
+    assert.match(html, /어디부터 어디까지 복사할지 고르지 않아도 돼요/);
+    // 저장한 품목이 있으면 담기 화면에 묶음 요약과 다음 버튼이 있고, 보내기 화면은 숨겨 둔다.
+    assert.match(html, /다른 쇼핑몰 더 담기/);
+    assert.match(html, /다 담았어요 →/);
+    assert.match(html, /<div class="stage" hidden=""><section class="panel final-message"/);
+    assert.match(html, /<details class="panel advanced-setup stage-advanced"><summary>자세히/);
     assert.match(html, /aria-label="합성 담은 삭제"/);
     const shortcuts = html.match(/<nav[^>]*aria-label="쇼핑몰 바로가기"[\s\S]*?<\/nav>/)?.[0];
     assert.ok(shortcuts, '구매 요청에서 쇼핑몰을 바로 열 수 있어야 한다');
@@ -89,12 +95,10 @@ test('여러 쇼핑몰을 순서대로 가져오는 안내와 혼합 쇼핑몰 �
   try {
     const { PurchaseRequest, MixedShopNotice } = await server.ssrLoadModule('/src/pages/purchase-request/PurchaseRequest.tsx');
     const pageHtml = renderToStaticMarkup(React.createElement(PurchaseRequest));
-    assert.match(pageHtml, /한 번에 한 쇼핑몰의 장바구니씩 붙여넣어/);
-    const stepNote = pageHtml.match(/<div class="step-note">[\s\S]*?<\/div>/)?.[0] ?? '';
-    for (const label of ['붙여넣기·분석', '확인하고 담기', '예산·금액·배송비 확인', '메시지 복사']) {
-      assert.ok(stepNote.includes(label), `상단 단계 안내에 ${label}이 있어야 한다`);
-    }
-    assert.match(pageHtml, /단계 1\/4 · 붙여넣기·분석/);
+    const tabs = pageHtml.match(/<ol class="stage-tabs"[\s\S]*?<\/ol>/)?.[0] ?? '';
+    assert.match(tabs, /aria-current="step"[^>]*>① 담기</);
+    assert.match(tabs, /<button[^>]*disabled=""[^>]*>② 보내기</, '담은 물품이 없으면 보내기로 갈 수 없다');
+    assert.equal((tabs.match(/<li>/g) ?? []).length, 2);
     const importSection = pageHtml.match(/<section class="panel import-panel"[\s\S]*?<\/section>/)?.[0] ?? '';
     assert.equal((importSection.match(/<textarea /g) ?? []).length, 1, '붙여넣기 영역에는 장바구니 입력칸 하나만 있어야 한다');
     assert.doesNotMatch(importSection, /링크 확인용 붙여넣기/);

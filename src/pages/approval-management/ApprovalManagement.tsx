@@ -249,6 +249,8 @@ export function ApprovalManagement({ messages, demoMessages }: ApprovalManagemen
   const openRequest = (versionId: string) => setOpenedRequest({ versionId });
   const [selections, setSelections] = useState<ExportSelection[]>([]);
   const [decisions, setDecisions] = useState<ReviewDecision[]>([]);
+  // 작업 파일을 열 때마다 올려 상세의 입력 칸을 새로 만든다.
+  const [loadCount, setLoadCount] = useState(0);
   const [confirmations, setConfirmations] = useState<ApprovalConfirmations>(EMPTY_CONFIRMATIONS);
   const [initialProgress] = useState(() => progressStore.load());
   const [completed, setCompleted] = useState(initialProgress.keys);
@@ -327,6 +329,7 @@ export function ApprovalManagement({ messages, demoMessages }: ApprovalManagemen
       setSelections([...parsed.workspace.selections]);
       setDecisions([...parsed.workspace.decisions]);
       setConfirmations(parsed.workspace.confirmations ?? EMPTY_CONFIRMATIONS);
+      setLoadCount(count => count + 1);
       const nextCompleted = new Set(parsed.workspace.completedKeys);
       setCompleted(nextCompleted);
       setProgressError(progressStore.save(nextCompleted) ? '' : '불러온 처리 상태를 이 브라우저에 저장하지 못했습니다.');
@@ -431,7 +434,7 @@ export function ApprovalManagement({ messages, demoMessages }: ApprovalManagemen
           </li>)}
         </ul>}
       </section>
-      {active && <RequestDetail key={active.versionId} request={active}
+      {active && <RequestDetail key={`${loadCount}-${active.versionId}`} request={active}
         headingRef={detailHeading}
         completed={completed}
         onProgress={updateProgress}

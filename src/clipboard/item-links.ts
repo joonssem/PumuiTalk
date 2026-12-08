@@ -6,7 +6,10 @@ import { normalizeProductLink } from './product-links.ts';
 type LinkItem = Pick<PurchaseItem, 'id' | 'shop' | 'productName' | 'productId' | 'productUrl'>;
 export type LinkSummary = { linked: number; total: number };
 
-const MAX_HTML = 2_000_000;
+// 물품 수백 개를 복사한 서식은 화면 꾸밈 정보 때문에 수백만 자가 된다.
+const MAX_HTML = 40_000_000;
+/** 앵커 하나에서 읽을 내용 길이. 닫히지 않은 앵커가 많아도 느려지지 않게 한다. */
+const MAX_ANCHOR = 20_000;
 const MAX_URL = 300;
 /** 포함 관계로 연결할 때 품목명의 최소 길이(공백 제외). 짧은 이름은 다른 상품과 겹치기 쉽다. */
 const MIN_CONTAINED_NAME = 6;
@@ -17,7 +20,7 @@ export function* anchorsWithText(html: string): Generator<{ href: string; text: 
   const lower = html.toLowerCase();
   for (const { href, contentStart } of anchorTags(html)) {
     const close = lower.indexOf('</a', contentStart);
-    const inner = html.slice(contentStart, close < 0 ? html.length : close);
+    const inner = html.slice(contentStart, Math.min(close < 0 ? html.length : close, contentStart + MAX_ANCHOR));
     const text = decodeAttribute(inner.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/gi, ' ')).replace(/\s+/g, ' ').trim();
     yield { href, text };
   }

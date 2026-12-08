@@ -9,7 +9,7 @@ export function CopyResult({ copy, message }: { copy: CopyState; message: string
   useEffect(() => { if (shown) box.current?.scrollIntoView({ block: 'nearest' }); }, [shown]);
   return <div ref={box} role="status" className="copy-result" data-state={shown ? shown.ok ? 'copied' : 'failed' : undefined}>
     {shown && <>
-      <strong>{shown.ok ? '✓ 복사했어요' : '▲ 복사하지 못했어요. 위 메시지를 직접 선택해 복사해 주세요.'}</strong>
+      <strong>{shown.ok ? '✓ 복사했어요' : '▲ 복사하지 못했어요. 아래 메시지를 직접 선택해 복사해 주세요.'}</strong>
       <p>{SEND_GUIDE}</p>
     </>}
   </div>;
