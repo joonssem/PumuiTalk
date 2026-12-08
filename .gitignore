@@ -11,6 +11,7 @@ local-data/
 *.db
 *.db-*
 *.xlsx
+*.xls
 /tests/fixtures/*-001.txt
 /tests/fixtures/private/
 /image.webp

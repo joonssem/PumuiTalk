@@ -1,4 +1,4 @@
-// K-에듀파인 품목내역 양식으로 XLSX를 만든다: Sheet1, 1행 '품목내역' 제목, 3행 머리글 5열(내용·규격·단위·수량·예상단가), 4행부터 품목.
+// K-에듀파인 품목내역 업로드 양식(품목내역(통합).xls)과 같은 구조의 XLSX를 만든다: 시트 '품목내역', 1행 머리글 5열, 2행부터 품목. 제목 행은 없다.
 // 금액 열이 없으므로 행마다 수량×예상단가가 금액과 같아야 한다. 문자열은 원시 값으로만 넣어 수식이 되지 않게 한다.
 import ExcelJS from 'exceljs';
 import { EDUFINE_ITEM_HEADER } from './edufine-items.ts';
@@ -9,15 +9,8 @@ const AMOUNT_FORMAT = '#,##0';
 
 export async function buildEdufineXlsx(rows: readonly EdufineRow[]): Promise<Uint8Array> {
   const workbook = new ExcelJS.Workbook();
-  const sheet = workbook.addWorksheet('Sheet1');
-  const last = EDUFINE_ITEM_HEADER.length;
-  sheet.mergeCells(1, 1, 1, last);
-  const title = sheet.getCell(1, 1);
-  title.value = '품목내역';
-  title.font = { bold: true, size: 14 };
-  title.alignment = { horizontal: 'center' };
-  sheet.mergeCells(2, 1, 2, last);
-  const header = sheet.getRow(3);
+  const sheet = workbook.addWorksheet('품목내역');
+  const header = sheet.getRow(1);
   header.values = [...EDUFINE_ITEM_HEADER];
   header.font = { bold: true };
   header.alignment = { horizontal: 'center', vertical: 'middle' };
