@@ -440,8 +440,10 @@ export function ApprovalManagement({ messages, demoMessages }: ApprovalManagemen
       <ExportIssues label="내보내기 전 확인 사항" issues={review.blockers} sources={issueSources} onOpen={openRequest} />
       <ExportIssues label="내보내기 참고 사항" issues={review.warnings} sources={issueSources} onOpen={openRequest} />
       {review.canExport && <p role="status">내보내기 전 검토를 통과했습니다.</p>}
-      <ApprovalExportActions review={review} versions={versions} />
       <EdufineActions review={review} versions={versions} />
+      <details className="am-export-more"><summary>기타 내보내기</summary>
+        <ApprovalExportActions review={review} versions={versions} />
+      </details>
     </section>
   </main>;
 }

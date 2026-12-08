@@ -64,7 +64,7 @@ export function ApprovalExportActions({ review, versions }: {
   return <div className="am-export-actions">
     {reason && <p id={reasonsId}>{reason}</p>}
     <div className="am-export-buttons">
-      <button type="button" className="am-btn am-btn--primary" aria-disabled={!prepared.ok} aria-describedby={reason ? reasonsId : undefined} onClick={copyTable}>표(TSV) 복사</button>
+      <button type="button" className="am-btn" aria-disabled={!prepared.ok} aria-describedby={reason ? reasonsId : undefined} onClick={copyTable}>표(TSV) 복사</button>
       <button type="button" className="am-btn" aria-disabled={!prepared.ok || building} aria-describedby={reason ? reasonsId : undefined} onClick={downloadWorkbook}>{building ? 'Excel 파일 만드는 중' : 'Excel 파일 저장'}</button>
     </div>
     {notice && <p role="status">{notice}</p>}

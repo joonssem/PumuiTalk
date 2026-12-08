@@ -1,5 +1,13 @@
 # 개발 이어받기
 
+## 담당자 시연 피드백과 내보내기 정리 (2026-12-08)
+
+- 담당자 시연(사용자 전달): 에듀파인 품목내역 Excel·기안문 본문 복사·장바구니 링크는 호평, 표(TSV) 복사·일반 Excel 저장은 중복이라고 했다. 구매 요청에서는 장바구니를 어디부터 어디까지 복사하는지부터 막혔고, 몇 번을 더 해야 끝나는지 몰라 어려워했다. 쇼핑몰 2~3곳이 섞이는 일이 많아 반복도 부담이라고 했다.
+- 사용자 방향: 담당자도 많은 요청자가 써야 이득이므로 나머지는 요청자가 쉽게 쓰는 쪽에 최대한 맞추고, 마지막에 간단한 사용 방법 안내를 만든다.
+- 사용자 승인으로 구현: 품의 관리에서 에듀파인 두 버튼을 위의 주 버튼으로 올리고, 표(TSV) 복사·Excel 파일 저장은 접힌 '기타 내보내기'로 옮겼다. 에듀파인 버튼의 차단 사유를 버튼 바로 위에 보여 준다.
+- 변경: `ApprovalManagement.tsx`·테스트, `EdufineActions.tsx`, `ApprovalExportActions.tsx`, `approval-management.css`, `README.md`, `docs/field-checklist.md`.
+- 다음(미구현): 요청자 화면 단순화, 담당자 쪽 금액·수량·배송비 확인, 사용 방법 안내. 확인을 담당자가 맡을지는 미확정이다. '모두 확인' 버튼은 기존 결정대로 두지 않는다.
+
 ## 품의·에듀파인 관련 GitHub 3개 저장소 참고 검토 (2026-12-03)
 
 - 사용자 요청으로 `hermits-diner/edufiner-download`(v0.1.2), `Haaaankiiiii/k-edufine-summary`, `yoonhoc/pumui-agent`의 공개 릴리즈 노트·문서·코드를 정적으로 검토해 `docs/research/pumui-tools-reference-review-2026-12-03.md`에 정리했다. 외부 코드 복사·EXE/확장 실행·앱 코드 변경은 하지 않았다.

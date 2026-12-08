@@ -15,8 +15,9 @@ export function EdufineActions({ review, versions }: {
   const busy = useRef(false);
   const reasonsId = useId();
   const prepared = buildEdufineItems(review, versions);
-  // 기본 내보내기의 차단 사유는 바로 위에 이미 보이므로, 에듀파인 양식에만 해당하는 확인 사항만 보여 준다.
-  const ownReasons = !prepared.ok && prepared.code !== 'export-blocked' ? prepared : null;
+  const blocked = prepared.ok ? null : prepared;
+  // 공통 차단 사유의 전체 목록은 위 '내보내기 전 확인 사항'에 있으므로 여기서는 첫 사유만 보여 준다.
+  const details = blocked && blocked.code !== 'export-blocked' ? blocked.details : [];
   const draft = prepared.ok ? buildDraftText(prepared) : '';
 
   async function copyDraft() {
@@ -64,13 +65,13 @@ export function EdufineActions({ review, versions }: {
 
   return <section className="am-export-actions am-edufine" aria-label="에듀파인 입력용">
     <h3>에듀파인 입력용</h3>
-    {ownReasons && <div id={reasonsId}>
-      <p>{ownReasons.message}</p>
-      {ownReasons.details.length > 0 && <ul aria-label="에듀파인 양식 확인 사항">{ownReasons.details.map(detail => <li key={detail}>{detail}</li>)}</ul>}
+    {blocked && <div id={reasonsId}>
+      <p>{blocked.message}</p>
+      {details.length > 0 && <ul aria-label="에듀파인 양식 확인 사항">{details.map(detail => <li key={detail}>{detail}</li>)}</ul>}
     </div>}
     <div className="am-export-buttons">
-      <button type="button" className="am-btn" aria-disabled={!prepared.ok || building} aria-describedby={ownReasons ? reasonsId : undefined} onClick={downloadItems}>{building ? '품목내역 파일 만드는 중' : '에듀파인 품목내역 Excel 저장'}</button>
-      <button type="button" className="am-btn" aria-disabled={!prepared.ok} aria-describedby={ownReasons ? reasonsId : undefined} onClick={copyDraft}>기안문 본문 복사</button>
+      <button type="button" className="am-btn am-btn--primary" aria-disabled={!prepared.ok || building} aria-describedby={blocked ? reasonsId : undefined} onClick={downloadItems}>{building ? '품목내역 파일 만드는 중' : '에듀파인 품목내역 Excel 저장'}</button>
+      <button type="button" className="am-btn am-btn--primary" aria-disabled={!prepared.ok} aria-describedby={blocked ? reasonsId : undefined} onClick={copyDraft}>기안문 본문 복사</button>
     </div>
     {notice && <p role="status">{notice}</p>}
     {showDraft && draft && <label className="am-export-preview">기안문 본문<textarea readOnly value={draft} onFocus={event => event.currentTarget.select()} /></label>}

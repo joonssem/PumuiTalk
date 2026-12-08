@@ -159,8 +159,17 @@ test('품의 관리는 품목 표를 원문 비교보다 앞에 두고, 정상�
     assert.doesNotMatch(normalHtml, /<details class="am-compare" open=""/);
     assert.match(normalHtml, /내보내기 선택은 이번 내보내기 작업용/);
     assert.match(normalHtml, /처리 완료는 이 브라우저에 저장됩니다/);
-    // 에듀파인 입력용 버튼은 기본 내보내기 버튼 뒤에 있고, 선택 전에는 비활성 상태다.
-    assert.ok(normalHtml.indexOf('표(TSV) 복사') < normalHtml.indexOf('에듀파인 품목내역 Excel 저장'));
+    // 에듀파인 입력용 두 버튼이 주 버튼으로 먼저 나오고, 표 복사·일반 Excel은 접힌 '기타 내보내기' 안에 있다. 선택 전에는 비활성 상태다.
+    assert.match(normalHtml, /class="am-btn am-btn--primary"[^>]*>에듀파인 품목내역 Excel 저장</);
+    assert.match(normalHtml, /class="am-btn am-btn--primary"[^>]*>기안문 본문 복사</);
+    const others = normalHtml.match(/<details class="am-export-more"><summary>기타 내보내기<\/summary>(.*?)<\/details>/s);
+    assert.ok(others, '기타 내보내기는 접혀 있어야 한다');
+    assert.ok(normalHtml.indexOf('기안문 본문 복사') < others.index);
+    assert.match(others[1], /class="am-btn"[^>]*>표\(TSV\) 복사</);
+    assert.match(others[1], /class="am-btn"[^>]*>Excel 파일 저장</);
+    // 접힌 곳을 열지 않아도 막힌 이유를 버튼에서 알 수 있다.
+    const reasonId = normalHtml.match(/aria-describedby="([^"]+)"[^>]*>에듀파인 품목내역 Excel 저장</)?.[1];
+    assert.ok(reasonId && normalHtml.includes(`id="${reasonId}"><p>내보낼 품목을 하나 이상 선택해 주세요.`));
     assert.match(normalHtml, /aria-disabled="true"[^>]*>기안문 본문 복사</);
     assert.ok(normalHtml.includes(built.text.split('\n')[0]), '원문 텍스트가 보존되어야 한다');
 
