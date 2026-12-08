@@ -5,6 +5,9 @@ import type { ExportReview, ExportSelection, ReviewDecision } from '../../domain
 import type { ClassifiedMessage, ReceivedMessage } from '../../domain/approval/index.ts';
 import { approvalItemProgressKey, createApprovalProgressStore, markApprovalItem } from '../../storage/approval-progress.ts';
 import { requestDepartmentLabel } from '../../domain/purchase/request-department.ts';
+import { applyConfirmations, EMPTY_CONFIRMATIONS, shippingTargets } from '../../domain/approval/confirmations.ts';
+import type { ApprovalConfirmations } from '../../domain/approval/confirmations.ts';
+import { ItemConfirm, ShippingConfirm } from './ConfirmControls.tsx';
 import { CartComparison } from './cart-comparison/CartComparison.tsx';
 import { ApprovalExportActions } from './ApprovalExportActions.tsx';
 import { EdufineActions } from './EdufineActions.tsx';
@@ -85,7 +88,7 @@ export function RequestChips({ request, completed, selectedCount = 0 }: {
   </span>;
 }
 
-function RequestDetail({ request, itemNumbers, decision, onToggle, onDecision, headingRef, completed, onProgress }: {
+function RequestDetail({ request, itemNumbers, decision, onToggle, onDecision, headingRef, completed, onProgress, confirmations, onConfirmations }: {
   request: Request;
   itemNumbers: readonly number[];
   decision: ReviewDecision | undefined;
@@ -94,9 +97,16 @@ function RequestDetail({ request, itemNumbers, decision, onToggle, onDecision, h
   headingRef: React.Ref<HTMLHeadingElement>;
   completed: ReadonlySet<string>;
   onProgress: (key: string, checked: boolean) => void;
+  confirmations: ApprovalConfirmations;
+  onConfirmations: (change: (previous: ApprovalConfirmations) => ApprovalConfirmations) => void;
 }) {
-  const { classified } = request;
+  const { classified, versionId } = request;
   const parsed = parsedMessage(request);
+  // 화면의 수량·금액은 담당자가 확인한 값으로 보여 주고, 받은 원문(parsed)은 그대로 둔다.
+  const shown = parsed && applyConfirmations(parsed, versionId, confirmations);
+  const targets = parsed ? shippingTargets(parsed) : [];
+  const withoutItem = (previous: ApprovalConfirmations, number: number) => previous.items.filter(entry => entry.versionId !== versionId || entry.itemNumber !== number);
+  const withoutFee = (previous: ApprovalConfirmations, key: string) => previous.shipping.filter(entry => entry.versionId !== versionId || entry.key !== key);
   const invalidDepartment = classified.parse.status === 'review'
     && classified.parse.reasons.some(reason => reason.code === 'unsupported-department');
   const department = invalidDepartment ? '확인 필요' : requestDepartmentLabel(parsed?.requestDepartment);
@@ -134,7 +144,7 @@ function RequestDetail({ request, itemNumbers, decision, onToggle, onDecision, h
       </label>}
     </div>}
     {itemCount > 0 && <p className="am-sub">내보내기 선택은 이번 내보내기 작업용(새로고침 시 초기화)이며, 처리 완료는 이 브라우저에 저장됩니다.</p>}
-    {parsed?.budgets.map((budget, index) => {
+    {shown?.budgets.map((budget, index) => {
       const name = budget.budgetName ?? '예산 미지정';
       const numbers = budget.items.map(item => item.number);
       return <section className="am-bgroup" aria-label={name} key={index}>
@@ -147,13 +157,16 @@ function RequestDetail({ request, itemNumbers, decision, onToggle, onDecision, h
           <tbody>{budget.items.map(item => {
             const progressKey = approvalItemProgressKey(request.versionId, classified.checksum, item.number);
             const done = completed.has(progressKey);
-            return <tr key={item.number} className={item.amount.status !== 'confirmed' ? 'am-flag' : undefined}>
+            return <tr key={item.number} className={item.amount.status !== 'confirmed' || item.quantity === null ? 'am-flag' : undefined}>
             <td className="am-sel" data-l="내보내기 선택"><input type="checkbox" aria-label={item.number + '번 ' + item.productName + ' 내보내기 선택'}
               checked={itemNumbers.includes(item.number)} onChange={event => toggle([item.number], event.target.checked)} /></td>
             <td data-l="상품명"><span className="am-name">{item.productName}</span>{item.option && <span className="am-sub">{item.option}</span>}<ItemProductLink itemNumber={item.number} productName={item.productName} rawUrl={item.productUrl} /></td>
             <td className="am-num" data-l="수량">{item.quantity === null ? '미확인' : item.quantity + (item.unit ?? '')}</td>
             <td className="am-num" data-l="상품금액">{item.amount.value === null ? '미확인' : item.amount.value.toLocaleString('ko-KR') + '원'}
-              {item.amount.status === 'unconfirmed' && <span className="am-sub">확인 전</span>}</td>
+              {item.amount.status === 'unconfirmed' && <span className="am-sub">▲ 확인 전</span>}
+              <ItemConfirm item={item} edited={confirmations.items.some(entry => entry.versionId === versionId && entry.itemNumber === item.number)}
+                onConfirm={(quantity, amount) => onConfirmations(previous => ({ ...previous, items: [...withoutItem(previous, item.number), { versionId, itemNumber: item.number, quantity, amount }] }))}
+                onReset={() => onConfirmations(previous => ({ ...previous, items: withoutItem(previous, item.number) }))} /></td>
             <td data-l="처리 상태"><label className="am-item-progress"><input type="checkbox"
               aria-label={`${item.number}번 ${item.productName} 처리 완료`} checked={done}
               onChange={event => onProgress(progressKey, event.target.checked)} />{done ? '처리 완료' : '미처리'}</label></td>
@@ -161,18 +174,13 @@ function RequestDetail({ request, itemNumbers, decision, onToggle, onDecision, h
         </table>
       </section>;
     })}
-    {!!parsed?.shippingGroups.length && <section aria-label="배송 그룹">
-      <h3>배송 그룹</h3>
-      <ul className="am-ship-list">{parsed.shippingGroups.map(group => {
-        const feeText = group.fee.value === null ? null : group.fee.value.toLocaleString('ko-KR') + '원';
-        const confirmed = group.fee.status === 'confirmed' && feeText !== null;
-        return <li className="am-fact" key={group.label}>
-          <strong>{group.label} · {group.seller ?? '업체 미확인'}</strong>
-          <p>배송비 {confirmed ? '확정 ' + feeText : '미확인' + (feeText === null ? '' : ' · 참고 ' + feeText)}</p>
-          <p>부담 예산 {group.budgetName ?? group.budgetId ?? '미지정'}</p>
-          <p>품목 번호 {group.itemNumbers.join(', ') || '미확인'}</p>
-        </li>;
-      })}</ul>
+    {targets.length > 0 && <section aria-label="배송비 확인">
+      <h3>배송비 확인</h3>
+      <p className="am-sub">업체마다 실제 배송비를 확인하고 확정해 주세요. 적힌 금액은 장바구니에서 읽은 참고값입니다.</p>
+      <ul className="am-ship-list">{targets.map(target => <ShippingConfirm key={target.key} target={target}
+        confirmedFee={confirmations.shipping.find(entry => entry.versionId === versionId && entry.key === target.key)?.fee ?? null}
+        onConfirm={fee => onConfirmations(previous => ({ ...previous, shipping: [...withoutFee(previous, target.key), { versionId, key: target.key, fee }] }))}
+        onReset={() => onConfirmations(previous => ({ ...previous, shipping: withoutFee(previous, target.key) }))} />)}</ul>
     </section>}
     <details key={request.versionId} className="am-compare" open={openCompare}>
       <summary id={compareId}>원문과 파싱 결과 비교{openCompare ? ' (확인 필요)' : ' (펼쳐서 보기)'}</summary>
@@ -241,6 +249,7 @@ export function ApprovalManagement({ messages, demoMessages }: ApprovalManagemen
   const openRequest = (versionId: string) => setOpenedRequest({ versionId });
   const [selections, setSelections] = useState<ExportSelection[]>([]);
   const [decisions, setDecisions] = useState<ReviewDecision[]>([]);
+  const [confirmations, setConfirmations] = useState<ApprovalConfirmations>(EMPTY_CONFIRMATIONS);
   const [initialProgress] = useState(() => progressStore.load());
   const [completed, setCompleted] = useState(initialProgress.keys);
   const [progressError, setProgressError] = useState(initialProgress.ok ? '' : '저장된 처리 상태를 불러오지 못했습니다.');
@@ -289,6 +298,7 @@ export function ApprovalManagement({ messages, demoMessages }: ApprovalManagemen
       selections,
       decisions,
       completedKeys: [...completed],
+      confirmations,
     });
     const url = URL.createObjectURL(new Blob([json], { type: 'application/json;charset=utf-8' }));
     const link = document.createElement('a');
@@ -316,6 +326,7 @@ export function ApprovalManagement({ messages, demoMessages }: ApprovalManagemen
       setEntries([...parsed.workspace.messages]);
       setSelections([...parsed.workspace.selections]);
       setDecisions([...parsed.workspace.decisions]);
+      setConfirmations(parsed.workspace.confirmations ?? EMPTY_CONFIRMATIONS);
       const nextCompleted = new Set(parsed.workspace.completedKeys);
       setCompleted(nextCompleted);
       setProgressError(progressStore.save(nextCompleted) ? '' : '불러온 처리 상태를 이 브라우저에 저장하지 못했습니다.');
@@ -335,6 +346,7 @@ export function ApprovalManagement({ messages, demoMessages }: ApprovalManagemen
     setEntries([...demoMessages]);
     setSelections([]);
     setDecisions([]);
+    setConfirmations(EMPTY_CONFIRMATIONS);
     setOpenedRequest(null);
     setWorkspaceNotice('합성 예시 메시지를 불러왔습니다. 실제 업무 전에는 기록을 비워 주세요.');
   }
@@ -345,6 +357,7 @@ export function ApprovalManagement({ messages, demoMessages }: ApprovalManagemen
     setEntries([]);
     setSelections([]);
     setDecisions([]);
+    setConfirmations(EMPTY_CONFIRMATIONS);
     setCompleted(new Set());
     setOpenedRequest(null);
     setPasteTitle('');
@@ -362,7 +375,7 @@ export function ApprovalManagement({ messages, demoMessages }: ApprovalManagemen
   });
   const versions = requests.flatMap(request => {
     const version = toReviewableVersion(request.classified, request.versionId, request.receivedAt);
-    return version ? [version] : [];
+    return version ? [version.message ? { ...version, message: applyConfirmations(version.message, version.versionId, confirmations) } : version] : [];
   });
   const review = evaluateExportSelection(versions, selected.map(({ request, itemNumbers }) => ({ versionId: request.versionId, itemNumbers })), decisions);
   const issueSources = selected.map(({ request }) => ({
@@ -422,6 +435,8 @@ export function ApprovalManagement({ messages, demoMessages }: ApprovalManagemen
         headingRef={detailHeading}
         completed={completed}
         onProgress={updateProgress}
+        confirmations={confirmations}
+        onConfirmations={setConfirmations}
         itemNumbers={selected.find(entry => entry.request.versionId === active.versionId)?.itemNumbers ?? emptyNumbers}
         decision={decisions.find(entry => entry.versionId === active.versionId)}
         onToggle={itemNumbers => setSelections(previous => [
@@ -441,7 +456,7 @@ export function ApprovalManagement({ messages, demoMessages }: ApprovalManagemen
       <ExportIssues label="내보내기 참고 사항" issues={review.warnings} sources={issueSources} onOpen={openRequest} />
       {review.canExport && <p role="status">내보내기 전 검토를 통과했습니다.</p>}
       <EdufineActions review={review} versions={versions} />
-      <details className="am-export-more"><summary>기타 내보내기</summary>
+      <details className="am-export-more"><summary>기타 내보내기 (표 복사 · 일반 Excel)</summary>
         <ApprovalExportActions review={review} versions={versions} />
       </details>
     </section>

@@ -61,3 +61,17 @@ test('손상된 JSON·잘못된 형식·미래 버전·과대 크기의 작업 �
   assert.equal(huge.code, 'too-large');
   assert.match(workspaceFilename(new Date('2026-12-01T04:05:06.000Z')), /^품의작업_2026-12-01_130506\.json$/);
 });
+
+test('담당자의 금액·배송비 확인을 작업 파일로 옮기고, 없는 옛 파일도 열며 잘못된 값은 거부한다', () => {
+  const base = { savedAt: '2026-12-08T00:00:00Z', messages: [], selections: [], decisions: [], completedKeys: [] };
+  const confirmations = { items: [{ versionId: 'v', itemNumber: 1, quantity: 2, amount: 1000 }], shipping: [{ versionId: 'v', key: 'group:G1', fee: 0 }] };
+  const opened = parseApprovalWorkspace(serializeApprovalWorkspace({ ...base, confirmations }));
+  assert.ok(opened.ok);
+  assert.deepEqual(opened.workspace.confirmations, confirmations);
+  const old = parseApprovalWorkspace(serializeApprovalWorkspace(base));
+  assert.ok(old.ok && old.workspace.confirmations === undefined);
+  for (const bad of [null, [], { items: [], shipping: [{ versionId: 'v', key: 'k', fee: -1 }] }, { items: [{ versionId: 'v', itemNumber: 1, quantity: 0, amount: 1 }], shipping: [] }]) {
+    const file = JSON.stringify({ ...JSON.parse(serializeApprovalWorkspace(base)), confirmations: bad });
+    assert.equal(parseApprovalWorkspace(file).code, 'corrupt');
+  }
+});

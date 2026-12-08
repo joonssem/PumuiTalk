@@ -1,4 +1,6 @@
 import type { ReceivedMessage } from '../../domain/approval/index.ts';
+import { isItemConfirmation, isShippingFeeConfirmation } from '../../domain/approval/confirmations.ts';
+import type { ApprovalConfirmations, ItemConfirmation, ShippingFeeConfirmation } from '../../domain/approval/confirmations.ts';
 import type { ExportSelection, ReviewDecision } from '../../domain/approval/review.ts';
 
 export type ApprovalWorkspaceEntry = {
@@ -14,6 +16,8 @@ export type ApprovalWorkspaceFileV1 = {
   selections: readonly ExportSelection[];
   decisions: readonly ReviewDecision[];
   completedKeys: readonly string[];
+  /** 담당자가 확인한 수량·금액·배송비. 이 기능 이전의 파일에는 없다. */
+  confirmations?: ApprovalConfirmations;
 };
 
 const FORMAT = 'pumuitalk-approval-workspace';
@@ -71,6 +75,10 @@ export function serializeApprovalWorkspace(input: Omit<ApprovalWorkspaceFileV1, 
       ...(decision.resendConfirmed !== undefined ? { resendConfirmed: decision.resendConfirmed } : {}),
     })),
     completedKeys: [...input.completedKeys],
+    ...(input.confirmations === undefined ? {} : { confirmations: {
+      items: input.confirmations.items.map(({ versionId, itemNumber, quantity, amount }) => ({ versionId, itemNumber, quantity, amount })),
+      shipping: input.confirmations.shipping.map(({ versionId, key, fee }) => ({ versionId, key, fee })),
+    } }),
   };
   return JSON.stringify(payload, null, 2);
 }
@@ -139,6 +147,20 @@ export function parseApprovalWorkspace(rawText: string): ParseWorkspaceResult {
     return { ok: false, code: 'corrupt', message: '작업 파일의 처리 완료 목록이 손상되었습니다.' };
   }
 
+  let confirmations: ApprovalConfirmations | undefined;
+  if (parsed.confirmations !== undefined) {
+    const value = parsed.confirmations;
+    if (!isRecord(value) || !Array.isArray(value.items) || !Array.isArray(value.shipping)
+      || !value.items.every(entry => isRecord(entry) && isItemConfirmation(entry as ItemConfirmation))
+      || !value.shipping.every(entry => isRecord(entry) && isShippingFeeConfirmation(entry as ShippingFeeConfirmation))) {
+      return { ok: false, code: 'corrupt', message: '작업 파일의 금액·배송비 확인 형식이 올바르지 않습니다.' };
+    }
+    confirmations = {
+      items: (value.items as ItemConfirmation[]).map(({ versionId, itemNumber, quantity, amount }) => ({ versionId, itemNumber, quantity, amount })),
+      shipping: (value.shipping as ShippingFeeConfirmation[]).map(({ versionId, key, fee }) => ({ versionId, key, fee })),
+    };
+  }
+
   return {
     ok: true,
     workspace: {
@@ -149,6 +171,7 @@ export function parseApprovalWorkspace(rawText: string): ParseWorkspaceResult {
       selections,
       decisions,
       completedKeys: [...parsed.completedKeys],
+      ...(confirmations ? { confirmations } : {}),
     },
   };
 }

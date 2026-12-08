@@ -117,6 +117,14 @@
 .am-btn[aria-disabled=true]:hover{background:inherit}
 .am-btn--primary[aria-disabled=true]:hover{background:var(--am-brand)}
 
+/* 담당자의 금액·배송비 확인 */
+.am-confirm{display:flex;flex-wrap:wrap;gap:6px;align-items:end;justify-content:flex-end;margin-top:6px;white-space:normal}
+.am-fact .am-confirm{justify-content:flex-start;align-items:center}
+.am-confirm label{display:grid;gap:2px;font-size:.76rem;font-weight:700;color:var(--am-muted);text-align:left}
+.am-confirm input{width:7.5em;min-height:40px;border:1px solid var(--am-field);border-radius:8px;padding:0 8px;font:inherit;font-size:.9rem;text-align:right}
+.am-confirm .am-btn{min-height:40px}
+.am-fact--todo{border:2px solid var(--am-warn-ink);background:#fffcf3}
+
 /* 원문·파싱 비교 */
 .am-compare{border:1px solid var(--am-line);border-radius:12px;padding:14px;background:#fbfcfe;margin-top:16px;min-width:0}
 .am-compare summary{cursor:pointer;font-weight:800;font-size:1rem;min-height:32px;display:flex;align-items:center}

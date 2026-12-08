@@ -162,7 +162,7 @@ test('품의 관리는 품목 표를 원문 비교보다 앞에 두고, 정상�
     // 에듀파인 입력용 두 버튼이 주 버튼으로 먼저 나오고, 표 복사·일반 Excel은 접힌 '기타 내보내기' 안에 있다. 선택 전에는 비활성 상태다.
     assert.match(normalHtml, /class="am-btn am-btn--primary"[^>]*>에듀파인 품목내역 Excel 저장</);
     assert.match(normalHtml, /class="am-btn am-btn--primary"[^>]*>기안문 본문 복사</);
-    const others = normalHtml.match(/<details class="am-export-more"><summary>기타 내보내기<\/summary>(.*?)<\/details>/s);
+    const others = normalHtml.match(/<details class="am-export-more"><summary>기타 내보내기 \(표 복사 · 일반 Excel\)<\/summary>(.*?)<\/details>/s);
     assert.ok(others, '기타 내보내기는 접혀 있어야 한다');
     assert.ok(normalHtml.indexOf('기안문 본문 복사') < others.index);
     assert.match(others[1], /class="am-btn"[^>]*>표\(TSV\) 복사</);
