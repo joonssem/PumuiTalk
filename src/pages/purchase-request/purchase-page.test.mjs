@@ -103,7 +103,7 @@ test('여러 쇼핑몰을 순서대로 가져오는 안내와 혼합 쇼핑몰 �
     assert.equal((importSection.match(/<textarea /g) ?? []).length, 1, '붙여넣기 영역에는 장바구니 입력칸 하나만 있어야 한다');
     assert.doesNotMatch(importSection, /링크 확인용 붙여넣기/);
 
-    // #cart-input의 onPaste는 preventDefault를 호출하지 않아 브라우저 기본 텍스트 삽입·선택영역·IME를 보존한다.
+    // #cart-input은 붙여넣은 글을 칸에 넣지 않고 바로 분석한다. 글이 없으면 기본 동작을 막지 않는다.
     let tree;
     const Harness = () => { tree = PurchaseRequest(); return tree; };
     renderToStaticMarkup(React.createElement(Harness));
@@ -121,7 +121,10 @@ test('여러 쇼핑몰을 순서대로 가져오는 안내와 혼합 쇼핑몰 �
       preventDefault() { prevented = true; },
       clipboardData: { getData: type => type === 'text/html' ? '<a href="https://item.gmarket.co.kr/Item?goodscode=123">합성</a>' : '합성' },
     });
-    assert.equal(prevented, false, 'onPaste에서 preventDefault를 호출하면 안 된다');
+    assert.equal(prevented, true, '붙여넣은 글은 바로 분석한다');
+    prevented = false;
+    cartInput.props.onPaste({ preventDefault() { prevented = true; }, clipboardData: { getData: () => '' } });
+    assert.equal(prevented, false);
 
     assert.equal(typeof MixedShopNotice, 'function', '혼합 쇼핑몰 안내 컴포넌트가 있어야 한다');
     const mixedInput = [

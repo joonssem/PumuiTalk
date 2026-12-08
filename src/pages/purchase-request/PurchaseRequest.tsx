@@ -201,10 +201,8 @@ export function PurchaseRequest() {
   });
   const [raw, setRaw] = useState('');
   const [clipboardCheck, setClipboardCheck] = useState(EMPTY_CLIPBOARD_CHECK);
-  const pasteTimerRef = useRef<number | null>(null);
   // 붙여넣은 서식(HTML)은 상품 링크 연결에만 쓰고 메모리에만 둔다. 입력을 비우면 함께 비운다.
   const pastedHtml = useRef('');
-  useEffect(() => () => { if (pasteTimerRef.current !== null) window.clearTimeout(pasteTimerRef.current); }, []);
   const [manualShop, setManualShop] = useState<Shop | ''>('');
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [drafts, setDrafts] = useState<PurchaseItem[]>([]);
@@ -237,8 +235,6 @@ export function PurchaseRequest() {
   function goTo(next: 'collect' | 'send') { setStep(next); setStepMove(count => count + 1); }
   const [records, setRecords] = useState<ReadonlyMap<string, ImportRecord>>(() => new Map());
   const [pasteNotice, setPasteNotice] = useState('');
-  // 붙여넣기 이벤트에서 읽은 글자. 바로 뒤의 입력 이벤트에서 분석한다.
-  const pendingPaste = useRef<string | null>(null);
   const [requestBudget, setRequestBudget] = useState(() => sharedBudgetName(restored?.items ?? []));
   const [requestDepartment, setRequestDepartment] = useState<RequestDepartment | null>(restored?.requestDepartment ?? null);
   const [purpose, setPurpose] = useState(restored?.purpose ?? '');
@@ -250,6 +246,10 @@ export function PurchaseRequest() {
   const [priceBasis, setPriceBasis] = useState<PriceBasis>(() => initialPriceBasis(restored));
   const [basisNotice, setBasisNotice] = useState('');
   const activeItems = useMemo(() => countableItems(items), [items]);
+  // '자세히'에서 예산을 바꾸면 보내기 화면의 예산 칸도 따라간다. 칸을 직접 고쳤을 때만 품목에 적용한다.
+  const budgetEdited = useRef(false);
+  const sharedBudget = activeItems.length ? sharedBudgetName(activeItems) : null;
+  useEffect(() => { if (sharedBudget !== null) setRequestBudget(sharedBudget); }, [sharedBudget]);
   const { listed, aside } = useMemo(() => partitionItems(activeItems, asideIds), [activeItems, asideIds]);
   const visible = useMemo(() => filterItems(listed, query, shopFilter, selection), [listed, query, shopFilter, selection]);
   const selected = activeItems.filter(item => item.selected);
@@ -344,6 +344,8 @@ export function PurchaseRequest() {
   /** 보내기 화면의 예산 한 칸. 나누지 않은 모든 품목에 같은 예산을 넣고, 비우면 예산을 뺀다. */
   function applyRequestBudget(value: string) {
     const name = value.trim();
+    if (!budgetEdited.current) return;
+    budgetEdited.current = false;
     if (name === sharedBudgetName(activeItems)) return;
     const ids = activeItems.filter(item => item.parentItemId === null).map(item => item.id);
     if (ids.length === 0) return;
@@ -418,6 +420,9 @@ export function PurchaseRequest() {
     const groupIds = new Set((source.parsed?.shippingGroups ?? []).map(group => group.id));
     setItems(previous => [...previous.filter(item => item.importBatchId !== key), ...plan.items]);
     setShippingGroups(previous => [...previous.filter(group => !groupIds.has(group.id)), ...plan.groups]);
+    const replaced = new Set([...groupIds, ...list.map(item => item.id)]);
+    setShippingConfirmations(previous => previous.filter(entry => !replaced.has(entry.groupId)));
+    setShippingDeferrals(previous => previous.filter(entry => !replaced.has(entry.key)));
     const warnings = source.parsed?.warnings ?? [];
     const shop = source.shop;
     setImportNotes(previous => [...previous.filter(note => note.key !== key), ...(warnings.length ? [{ key, shop, warnings }] : [])]);
@@ -446,7 +451,7 @@ export function PurchaseRequest() {
     setItems(rest);
     setShippingGroups(previous => previous.filter(group => !gone.has(group.id)));
     setShippingConfirmations(previous => previous.filter(entry => !gone.has(entry.groupId)));
-    setShippingDeferrals(previous => previous.filter(entry => !gone.has(entry.key)));
+    setShippingDeferrals(previous => previous.filter(entry => !gone.has(entry.key) && !items.some(item => item.importBatchId === key && item.id === entry.key)));
     setImportNotes(previous => previous.filter(note => note.key !== key));
     if (draftBatchId === key) { setDrafts([]); setAnalysis(null); }
     setPasteNotice('담은 것을 취소했어요. 다시 붙여넣을 수 있어요.');
@@ -455,7 +460,7 @@ export function PurchaseRequest() {
   /** 붙여넣기 이벤트의 서식과 글자를 읽어 둔다. 기본 붙여넣기는 막지 않는다. */
   function readPaste(data: DataTransfer | null): string | null {
     const inspected = inspectPaste(data as DataTransfer);
-    setClipboardCheck(previous => recordPasteInspection(previous, inspected));
+    setClipboardCheck(previous => clearAwaitingPaste(recordPasteInspection(previous, inspected)));
     // 서식을 읽지 못하면 상품 링크 없이 분석한다.
     try { pastedHtml.current = data?.getData('text/html') ?? ''; } catch { pastedHtml.current = ''; }
     try { return data?.getData('text/plain') || null; } catch { return null; }
@@ -639,23 +644,15 @@ export function PurchaseRequest() {
           <p className="how-note">어디부터 어디까지 복사할지 고르지 않아도 돼요. 메뉴나 광고는 알아서 빼요.</p>
           <label className="sr-only" htmlFor="cart-input">장바구니 내용</label><textarea id="cart-input" value={raw} aria-invalid={!!inputError} aria-describedby={inputError ? "cart-error" : undefined}
             onPaste={event => {
-              pendingPaste.current = readPaste(event.clipboardData);
-              if (typeof window !== 'undefined') {
-                if (pasteTimerRef.current !== null) window.clearTimeout(pasteTimerRef.current);
-                pasteTimerRef.current = window.setTimeout(() => {
-                  pasteTimerRef.current = null;
-                  pendingPaste.current = null;
-                  setClipboardCheck(clearAwaitingPaste);
-                }, 0);
-              }
+              const text = readPaste(event.clipboardData);
+              if (!text?.trim()) return;
+              // 앞서 남은 글과 섞지 않고 방금 붙여넣은 것만 읽는다. 같은 내용을 다시 붙여넣어도 반응한다.
+              event.preventDefault();
+              analyzeText(text, pastedHtml.current);
             }}
             onKeyDown={event => { if (!(event.ctrlKey || event.metaKey)) setClipboardCheck(clearAwaitingPaste); }}
             onCut={() => setClipboardCheck(clearAwaitingPaste)}
             onChange={e => {
-              const pasted = pendingPaste.current;
-              pendingPaste.current = null;
-              // 붙여넣으면 앞서 남은 글과 섞지 않고 방금 붙여넣은 것만 읽는다.
-              if (pasted !== null) { analyzeText(pasted, pastedHtml.current); return; }
               const next = e.target.value; setRaw(next); if (next === '') pastedHtml.current = ''; setInputError(''); if (analysis) setInputChanged(true); setClipboardCheck(previous => handleCartTextChange(previous, next));
             }}
             placeholder="여기를 누르고 Ctrl+V" />
@@ -685,7 +682,7 @@ export function PurchaseRequest() {
         <section className="panel" id="collected" aria-label="담은 물품" hidden={activeItems.length === 0}>
           <h2>담은 물품 {selected.length}개 · {won(knownTotal)}</h2>
           <ul className="batch-list">{batches.map(batch => <li key={batch.key}>
-            <span><strong>✓ {shopNames[batch.shop]} {batch.count}개 · {won(batch.amount)}</strong>{batch.count > 0 && <small>상품 링크 {batch.linked}/{batch.count}개 연결</small>}</span>
+            <span><strong>{batch.count ? `✓ ${shopNames[batch.shop]} ${batch.count}개 · ${won(batch.amount)}` : `${shopNames[batch.shop]} · 살 물품 없음`}</strong>{batch.count > 0 && <small>상품 링크 {batch.linked}/{batch.count}개 연결</small>}</span>
             {records.has(batch.key) && <button type="button" className="text-button" aria-label={`${shopNames[batch.shop]} ${batch.count}개 다시 고르기`} onClick={() => repick(batch.key)}>다시 고르기</button>}
             <button type="button" className="text-button" aria-label={`${shopNames[batch.shop]} ${batch.count}개 담기 취소`} onClick={() => removeBatch(batch.key)}>담기 취소</button>
           </li>)}</ul>
@@ -708,11 +705,12 @@ export function PurchaseRequest() {
           <p className="send-total">{selected.length}개 합계 <strong>{won(knownTotal)}</strong> (배송비 제외)</p>
           <div className="send-fields" id="request-info">
             <label className="field">어디에 쓰나요?<input id="purpose-input" value={purpose} onChange={e => setPurpose(e.target.value)} placeholder="예: 3학년 과학 수업 준비물" /></label>
-            <label className="field">예산 이름(몰라도 돼요)<input value={requestBudget} list="request-budget-names" onChange={e => setRequestBudget(e.target.value)} onBlur={e => applyRequestBudget(e.target.value)} placeholder="예: 과학교육 운영비" /></label>
+            <label className="field">예산 이름(몰라도 돼요)<input value={requestBudget} list="request-budget-names" onChange={e => { budgetEdited.current = true; setRequestBudget(e.target.value); }} onBlur={e => applyRequestBudget(e.target.value)} placeholder="예: 과학교육 운영비" /></label>
             <datalist id="request-budget-names">{recentBudgets.map(budget => <option key={budget.id} value={budget.name} />)}</datalist>
             <RequestDepartmentField value={requestDepartment} onChange={setRequestDepartment} />
           </div>
           {savedMessage && !savedMessage.ok && <p className="alert" role="alert">{savedMessage.message}</p>}
+          {savedPreview && purposeMissing && <p className="alert">▲ ‘어디에 쓰나요?’가 비어 있어요. 그대로 보내면 제목이 ‘물품 구입’이 돼요.</p>}
           <button type="button" className="primary" disabled={!savedPreview} onClick={copyPreview}>메시지 복사</button>
           <CopyResult copy={copyState} message={savedPreview} />
           <details ref={previewBox}><summary>보낼 메시지 미리 보기</summary>
