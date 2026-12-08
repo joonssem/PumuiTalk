@@ -1,4 +1,4 @@
-// 모든 입력은 합성 데이터이다. 에듀파인 품목내역(3행 머리글 9열) 행과 기안문 본문을 검증한다.
+// 모든 입력은 합성 데이터이다. 에듀파인 품목내역(3행 머리글 5열) 행과 기안문 본문을 검증한다.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import ExcelJS from 'exceljs';
@@ -30,8 +30,8 @@ function version(versionId, requestId, items, { groups = CONFIRMED_GROUPS, purpo
 }
 const prepare = (versions, selections) => buildEdufineItems(evaluateExportSelection(versions, selections), versions);
 
-test('에듀파인 품목내역 머리글은 실제 양식의 9열 순서다', () => {
-  assert.deepEqual(EDUFINE_ITEM_HEADER, ['순번', '* 내용', 'S2B물품번호', '규격', '수량', '단위', '예상단가', '* 예상금액', '수수료']);
+test('에듀파인 품목내역 머리글은 담당자가 안내한 5열 순서다', () => {
+  assert.deepEqual(EDUFINE_ITEM_HEADER, ['내용', '규격', '단위', '수량', '예상단가']);
 });
 
 test('확인된 품목과 확정 배송비를 순번·규격·단위와 함께 행으로 만든다', () => {
@@ -103,11 +103,11 @@ test('엑셀 파일은 Sheet1·1행 제목·3행 머리글·4행부터 품목이
   const sheet = workbook.getWorksheet('Sheet1');
   assert.equal(sheet.getCell('A1').value, '품목내역');
   assert.deepEqual(sheet.getRow(3).values.slice(1), [...EDUFINE_ITEM_HEADER]);
-  const row = sheet.getRow(4).values.slice(1);
-  assert.deepEqual([row[0], row[1], row[4], row[5], row[6], row[7]], [1, '=합성 수식 모양', 2, '개', 500, 1000]);
-  assert.equal(typeof sheet.getCell('B4').value, 'string');
-  assert.equal(sheet.getColumn(3).hidden, true);
-  assert.deepEqual(sheet.getRow(5).values.slice(1, 2), [2]);
+  assert.equal(sheet.columnCount, 5);
+  assert.deepEqual([1, 2, 3, 4, 5].map((c) => sheet.getRow(4).getCell(c).value), ['=합성 수식 모양', null, '개', 2, 500]);
+  assert.deepEqual(sheet.getRow(5).values.slice(1), ['배송비', '합성상사', '식', 1, 3000]);
+  assert.equal(sheet.getColumn(5).numFmt, '#,##0');
+  await assert.rejects(buildEdufineXlsx([{ ...result.rows[0], amount: 999 }]), /금액과 다릅니다/);
 });
 
 test('금액을 숫자와 한글로 함께 쓴다', () => {
