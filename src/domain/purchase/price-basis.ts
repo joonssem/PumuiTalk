@@ -1,4 +1,5 @@
 // 품의 예상단가의 기준. G마켓 장바구니는 행마다 쿠폰 적용 전·후 금액을 함께 보여 준다.
+// 쿠팡은 쿠폰이 적용된 품목에만 현재가와 쿠폰 할인액으로 적용 전 금액을 둔다.
 // 다른 쇼핑몰의 두 금액(예: YES24 정가·판매가)은 쿠폰 가격이 아니므로 바꾸지 않는다.
 import { NON_DIVISIBLE_MESSAGE } from '../../parsers/cartCommon.ts';
 import type { PurchaseItem } from '../../parsers/types.ts';
@@ -8,7 +9,7 @@ export type PriceBasis = 'before-coupon' | 'after-coupon';
 export const DEFAULT_PRICE_BASIS: PriceBasis = 'before-coupon';
 
 export function hasCouponPrice(item: PurchaseItem): boolean {
-  return item.shop === 'gmarket' && item.displayedOriginalAmount !== null && item.displayedPayableAmount !== null
+  return (item.shop === 'gmarket' || item.shop === 'coupang') && item.displayedOriginalAmount !== null && item.displayedPayableAmount !== null
     && item.displayedOriginalAmount > item.displayedPayableAmount;
 }
 

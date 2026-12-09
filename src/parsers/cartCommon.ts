@@ -520,7 +520,7 @@ export function assemble(
       if (draft.payable === null) {
         itemWarnings.push({ code: 'price', message: '표시 금액을 읽지 못했습니다. 금액을 확인해 주세요.' });
       }
-      const hasCouponPair = shop === 'gmarket' && draft.original !== null && draft.payable !== null
+      const hasCouponPair = (shop === 'gmarket' || shop === 'coupang') && draft.original !== null && draft.payable !== null
         && draft.original > draft.payable;
       // 적용 전 금액은 소계 상품금액이 업체의 적용 전 합계와 같을 때만 대조된 것으로 본다.
       const amountVerification = hasCouponPair ? {

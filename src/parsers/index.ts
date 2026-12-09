@@ -6,16 +6,17 @@ import { normalizeInput } from './normalize.ts';
 import { yes24Parser } from './yes24.ts';
 import { emartParser } from './emart.ts';
 import { kyoboParser } from './kyobo.ts';
+import { coupangParser } from './coupang.ts';
 import type { Detection, ParseResult, Shop, ShopParser } from './types.ts';
-import { isPreparingShop } from './shop-support.ts';
 
-const parsers: Record<Exclude<Shop, 'coupang'>, ShopParser> = {
+const parsers: Record<Shop, ShopParser> = {
   gmarket: gmarketParser,
   iscreammall: iscreammallParser,
   elevenst: elevenstParser,
   yes24: yes24Parser,
   emart: emartParser,
   kyobo: kyoboParser,
+  coupang: coupangParser,
 };
 
 export function analyzeCart(
@@ -29,9 +30,5 @@ export function analyzeCart(
     return { detection, shop: null, parsed: null };
   }
   const shop = manualShop ?? detection.shop;
-  // 수동 선택으로도 준비 상태를 우회하거나 다른 쇼핑몰 파서에 넘기지 않는다.
-  if (detection.status === 'preparing' || isPreparingShop(shop)) {
-    return { detection: { ...detection, status: 'preparing' as const, shop: 'coupang' as const }, shop: null, parsed: null };
-  }
   return { detection, shop, parsed: shop ? parsers[shop].parse(input, context) : null };
 }

@@ -7,5 +7,5 @@ export const shopNames: Readonly<Record<Shop, string>> = {
 };
 
 export const allShops = Object.keys(shopNames) as Shop[];
-/** 분석·바로가기에 활성 항목으로 노출하는 쇼핑몰. 준비 중(쿠팡)은 뺀다. */
-export const shops = allShops.filter(shop => shop !== 'coupang');
+/** 분석할 수 있는 쇼핑몰. */
+export const shops = allShops;

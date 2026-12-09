@@ -17,7 +17,7 @@ type NormalizedInput = {
   sourceSpan(start: number, end: number): { start: number; end: number };
 };
 type Detection = {
-  status: 'detected' | 'uncertain' | 'mixed' | 'unsupported' | 'preparing';
+  status: 'detected' | 'uncertain' | 'mixed' | 'unsupported';
   shop: Shop | null;
   candidates: { shop: Shop; score: number; evidence: Evidence[] }[];
 };

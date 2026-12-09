@@ -1,5 +1,4 @@
 import type { Detection, Evidence, NormalizedInput, Shop } from './types.ts';
-import { isPreparingShop } from './shop-support.ts';
 
 // 점수 기준: 도메인 5, 고유 문구 3, 구조 패턴 2. 쇼핑몰별 규칙은 한 번씩만 가산한다.
 export const STRONG_SCORE = 5;
@@ -10,9 +9,13 @@ const host = (name: string) => new RegExp(`(?<![a-z0-9-])(?:[a-z0-9-]+\\.)*${nam
 
 const rules: Record<Shop, Rule[]> = {
   coupang: [
-    // 식별만 준비한다. 실제 장바구니의 가격·수량·배송 문구는 아직 가정하지 않는다.
     { kind: 'domain', pattern: /https?:\/\/(?:(?:www|m|cart)\.)?coupang\.com(?=[/:?#\s]|$)/i, score: 5 },
     { kind: 'cart-name', pattern: /쿠팡\s*장바구니/, score: 5 },
+    // 실제 복사본에는 '쿠팡'이나 주소가 없다.
+    { kind: 'section', pattern: /^\s*(?:로켓배송|판매자배송) 상품\s*$/m, score: 3 },
+    { kind: 'option-delete', pattern: /^\s*옵션: [^\n]+\n\s*삭제\s*$/m, score: 2 },
+    { kind: 'monthly', pattern: /^\s*한달구매 [\d.,]+[천만]?\+\s*$/m, score: 2 },
+    { kind: 'seller-total', pattern: /상품가격[\d,]+원\s*\+\s*배송비/, score: 2 },
   ],
   emart: [
     { kind: 'domain', pattern: host('emart\\.ssg\\.com'), score: 5 },
@@ -66,7 +69,7 @@ const rules: Record<Shop, Rule[]> = {
 
 // 다른 쇼핑몰임이 명확한 경우 미지원으로 안내한다.
 const unsupportedMarkers: RegExp[] = [
-  host('coupang\\.com'), /쿠팡/, host('auction\\.co\\.kr'), host('ssg\\.com'),
+  host('auction\\.co\\.kr'), host('ssg\\.com'),
   host('smartstore\\.naver\\.com'), host('shopping\\.naver\\.com'), host('lotteon\\.com'),
   host('interpark\\.com'), host('danawa\\.com'), host('s2b\\.kr'),
 ];
@@ -110,5 +113,5 @@ export function detectShop(input: NormalizedInput): Detection {
     && (second.score * 2 >= top.score || independentSignals(second.evidence) >= 2)) {
     return { status: 'mixed', shop: null, candidates };
   }
-  return { status: isPreparingShop(top.shop) ? 'preparing' : 'detected', shop: top.shop, candidates };
+  return { status: 'detected', shop: top.shop, candidates };
 }

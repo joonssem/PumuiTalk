@@ -12,7 +12,7 @@ export type NormalizedInput = {
   sourceSpan(start: number, end: number): { start: number; end: number };
 };
 export type Detection = {
-  status: 'detected' | 'uncertain' | 'mixed' | 'unsupported' | 'preparing';
+  status: 'detected' | 'uncertain' | 'mixed' | 'unsupported';
   shop: Shop | null;
   candidates: { shop: Shop; score: number; evidence: Evidence[] }[];
 };
@@ -38,7 +38,7 @@ export interface PurchaseItem {
   calculatedAmount: Won | null;
   priceSource: 'unit' | 'line-total' | 'user' | 'unknown';
   priceVerified: boolean;
-  /** 쿠폰 적용 전·후 금액이 각각 업체 소계와 대조됐는지. 두 금액이 있는 G마켓 품목에만 둔다. */
+  /** 쿠폰 적용 전·후 금액이 각각 업체 소계와 대조됐는지. 두 금액이 있는 G마켓·쿠팡 품목에만 둔다. */
   amountVerification?: { beforeCoupon: boolean; afterCoupon: boolean };
   shippingGroupId: string | null;
   displayedShippingFee: Won | null;

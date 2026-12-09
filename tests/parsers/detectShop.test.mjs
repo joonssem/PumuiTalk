@@ -42,9 +42,9 @@ test('returns uncertain with no candidates for empty or unrelated text', () => {
   assert.equal(detect('안녕하세요 오늘 회의 자료입니다.').status, 'uncertain');
 });
 
-test('쿠팡은 지원 완료가 아닌 준비 상태로 식별한다', () => {
+test('쿠팡을 식별한다', () => {
   const result = detect('https://www.coupang.com/vp/products/1\n쿠팡 장바구니\n3,000원');
-  assert.equal(result.status, 'preparing');
+  assert.equal(result.status, 'detected');
   assert.equal(result.shop, 'coupang');
 });
 

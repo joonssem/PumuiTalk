@@ -1,5 +1,13 @@
 # 개발 이어받기
 
+## 쿠팡 장바구니 분석 (2026-12-09)
+
+- 사용자가 실제 쿠팡 장바구니 복사본(15개)을 제공해 `src/parsers/coupang.ts`를 만들고 '준비 중' 차단(`shop-support.ts`, `preparing` 상태)을 없앴다. 형식과 해석은 [쿠팡 명세](docs/parser-specifications/coupang.md)에 있다.
+- 변경: 위 파일과 `src/parsers/{index,detectShop,types}.ts`, `src/domain/shop.ts`, `PurchaseRequest.tsx`, `ShopShortcuts.tsx`, `ClipboardLinkCheck.tsx`, `tests/parsers/{coupang,detectShop}.test.mjs`, `purchase-page.test.mjs`. 원본과 기대값은 Git 제외(`tests/fixtures/private/coupang-*`).
+- 검증: 기대 실패 확인 후 구현. 실제 복사본 15개의 이름·옵션·수량·금액(쿠폰 적용 후 합계 227,620원, 적용 전 232,600원)과 메시지 왕복 일치, 테스트 508개·빌드 성공. 브라우저 화면은 미검증.
+- 미확인: 수량 2개 이상의 금액이 단가인지 총액인지, 유료 배송·품절·로켓프레시 표시, 상품 링크 연결. 브라우저 화면.
+- 사용자 결정: 쿠폰 상품은 G마켓처럼 쿠폰 적용 전 금액(현재가 + 쿠폰 할인액)을 기본으로 쓴다. 쿠팡 재개(12월 중순 예정)는 확정되지 않아 미리 준비하는 것이며 바로가기는 계속 꺼 둔다. 커밋·배포 승인.
+
 ## 에듀파인 품목내역 Excel 열 변경 (2026-12-08)
 
 - 담당자 안내(사용자 전달)로 열을 9개에서 `내용, 규격, 단위, 수량, 예상단가` 5개로 바꿨다. 사용자가 준 업로드 양식 `품목내역(통합).xls`에 맞춰 시트 이름을 `품목내역`, 머리글을 1행, 품목을 2행부터로 고쳤다. 배송비 행, 1식 처리, 기안문 본문은 그대로다.

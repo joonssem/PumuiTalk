@@ -18,7 +18,7 @@ export function ClipboardInspectionResult({ result, count }: { result: Clipboard
       ? <p>복사된 글자와 서식이 모두 없습니다. 쇼핑몰 장바구니 화면에서 내용을 선택한 뒤 다시 복사해 주세요.</p>
       : <>
         <p>일반 글자의 주소 {result.plainLinkCount}개 · 서식의 링크 {result.htmlLinkCount}개</p>
-        <ul>{allShops.map(shop => <li key={shop}>{shopNames[shop]}: 링크 {result.shops[shop].links}개 · 상품 후보 {result.shops[shop].products}개{shop === 'coupang' ? ' (분석 준비 중 · 링크 수만 확인)' : ''}</li>)}</ul>
+        <ul>{allShops.map(shop => <li key={shop}>{shopNames[shop]}: 링크 {result.shops[shop].links}개 · 상품 후보 {result.shops[shop].products}개</li>)}</ul>
         <p>상품 후보는 현재 등록된 일부 주소 형식만 센 참고값이며 품목 연결 결과가 아닙니다. G마켓·11번가·YES24도 주소 형식이 다르면 0개로 표시될 수 있고, 아이스크림몰·이마트몰·교보문고·쿠팡은 주소 형식 확인 전이라 링크 수만 참고해 주세요.</p>
         {result.hasHtml && supportedLinkTotal > 0 && supportedProductTotal === 0 && <p>쇼핑몰 링크는 복사되었지만 현재 진단 기준과 일치하는 상품 주소 형식은 찾지 못했습니다. 이 결과만으로 상품 링크가 없거나 복사가 실패했다고 단정할 수 없습니다. 쇼핑몰의 다른 상품 주소 형식·경유 링크이거나 판매처·메뉴 링크일 수 있습니다. 장바구니 붙여넣기와 담기는 이 결과와 관계없이 평소처럼 사용할 수 있습니다.</p>}
         {result.hasHtml && result.htmlLinkCount > 0 && supportedLinkTotal === 0 && <p>서식에 링크는 있지만 현재 지원·준비 대상 쇼핑몰 주소와 일치하는 링크가 없습니다.</p>}

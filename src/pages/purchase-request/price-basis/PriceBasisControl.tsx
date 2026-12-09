@@ -12,7 +12,7 @@ export function PriceBasisControl({ basis, notice, onChange }: {
   const name = useId();
   const helpId = useId();
   return <fieldset className="price-basis" aria-describedby={helpId}>
-    <legend>예상단가 기준 (G마켓)</legend>
+    <legend>예상단가 기준 (G마켓·쿠팡)</legend>
     <div className="price-basis-choices">{choices.map(choice => <label key={choice}>
       <input type="radio" name={name} data-price-basis={choice} checked={basis === choice} onChange={() => onChange(choice)} />
       {priceBasisNames[choice]}

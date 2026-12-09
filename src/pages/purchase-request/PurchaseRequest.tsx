@@ -43,7 +43,6 @@ import { createPurchaseDraftStore, createRequestNumber } from '../../storage/pur
 import { analyzeCart } from '../../parsers/index.ts';
 import type { Detection, ParseResult, PurchaseItem, ShippingGroup, Shop } from '../../parsers/types.ts';
 import { editItem, filterItems, selectDraftItems, shopNames, shops } from './model.ts';
-import { COUPANG_PREPARATION_NOTICE } from '../../parsers/shop-support.ts';
 import { restoreRemovedFocus } from './removed-focus.ts';
 import { itemTodo } from './status/item-todo.ts';
 import type { ItemTodo } from './status/item-todo.ts';
@@ -68,7 +67,7 @@ const asNumber = (value: string, min: number) => {
 
 const itemAnchor = (itemId: string) => `item-card-${itemId}`;
 
-function ShopOptions({ includePreparing = false }: { includePreparing?: boolean }) { return <>{shops.map(shop => <option key={shop} value={shop}>{shopNames[shop]}</option>)}{includePreparing && <option value="coupang" disabled>쿠팡 (분석 준비 중)</option>}</>; }
+function ShopOptions() { return <>{shops.map(shop => <option key={shop} value={shop}>{shopNames[shop]}</option>)}</>; }
 
 /** 구매 목록 카드 상단의 남은 항목. */
 function TodoFlags({ todo }: { todo: ItemTodo }) {
@@ -659,7 +658,7 @@ export function PurchaseRequest() {
             placeholder="여기를 누르고 Ctrl+V" />
           {inputError && <p className="alert" id="cart-error" role="alert">{inputError}</p>}
           <div className="paste-status" role="status">{pasteNotice && <p>{pasteNotice}</p>}</div>
-          <div className="import-actions" hidden={raw === ''}><label className="select-label">쇼핑몰 <select value={manualShop} onChange={e => { setManualShop(e.target.value as Shop | ''); if (analysis) setInputChanged(true); }}><option value="">자동 판별</option><ShopOptions includePreparing /></select></label><button className="secondary" type="button" onClick={() => clearCartInput(false)}>입력란 비우기</button><button className="primary" type="button" onClick={analyze}>다시 분석하기</button></div>
+          <div className="import-actions" hidden={raw === ''}><label className="select-label">쇼핑몰 <select value={manualShop} onChange={e => { setManualShop(e.target.value as Shop | ''); if (analysis) setInputChanged(true); }}><option value="">자동 판별</option><ShopOptions /></select></label><button className="secondary" type="button" onClick={() => clearCartInput(false)}>입력란 비우기</button><button className="primary" type="button" onClick={analyze}>다시 분석하기</button></div>
           <div className="privacy-note">붙여넣은 내용은 이 컴퓨터에서만 읽고, 다른 곳으로 보내지 않아요.</div>
         </section>
         {analysis && <section className="panel results" id="analysis-results">
@@ -677,7 +676,7 @@ export function PurchaseRequest() {
             </div>
           </> : <>
             <h2 ref={resultHeading} tabIndex={-1}>장바구니를 읽지 못했어요</h2>
-            {analysis.detection.status === 'preparing' ? <div className="alert" role="status">{COUPANG_PREPARATION_NOTICE}</div> : analysis.detection.status === 'mixed' ? <MixedShopNotice detection={analysis.detection} existingItemCount={listed.length} onEditInput={focusCartInput} onClearInput={() => clearCartInput(true)} /> : analysis.detection.status === 'unsupported' ? <AnalysisFailureNotice status="unsupported" /> : !analysis.parsed ? <AnalysisFailureNotice status="uncertain" /> : <EmptyDraftsNotice onClose={closeAnalysis} />}
+            {analysis.detection.status === 'mixed' ? <MixedShopNotice detection={analysis.detection} existingItemCount={listed.length} onEditInput={focusCartInput} onClearInput={() => clearCartInput(true)} /> : analysis.detection.status === 'unsupported' ? <AnalysisFailureNotice status="unsupported" /> : !analysis.parsed ? <AnalysisFailureNotice status="uncertain" /> : <EmptyDraftsNotice onClose={closeAnalysis} />}
           </>}
         </section>}
         <section className="panel" id="collected" aria-label="담은 물품" hidden={activeItems.length === 0}>
